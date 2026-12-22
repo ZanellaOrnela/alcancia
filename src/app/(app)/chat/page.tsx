@@ -4,9 +4,9 @@ import { HELP } from "@/lib/bot/handle";
 import { aiModule, whatsappModule } from "@/lib/env";
 import { recentMessages } from "@/lib/repo/messages";
 import { appContext } from "@/lib/server";
-import { sendChat } from "../actions";
+import { sendChat, uploadReceipt } from "../actions";
 
-const EJEMPLOS = ["gasté 3500 en el super", "cobré 850k de sueldo", "resumen", "cuotas"];
+const EJEMPLOS = ["gasté 3500 en el super", "super 30k compartido", "fin de mes", "aparté 20k para el viaje", "tarjeta"];
 
 export default async function Chat() {
   const { db } = await appContext();
@@ -34,6 +34,20 @@ export default async function Chat() {
         </section>
       </div>
       <aside className="text-sm lg:pt-24">
+        <div className="hoja mb-6 p-4">
+          <p className="font-semibold">Foto de un ticket</p>
+          {ai ? (
+            <ActionForm action={uploadReceipt} className="mt-3 grid gap-3">
+              <label htmlFor="photo" className="sr-only">Foto</label>
+              <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="text-xs file:mr-3 file:rounded-full file:border-0 file:bg-hueso file:px-3 file:py-1.5 file:text-tinta" required />
+              <label htmlFor="caption" className="sr-only">Comentario</label>
+              <input id="caption" name="caption" className="campo text-sm" placeholder="Opcional: con mp, compartido…" maxLength={300} />
+              <Submit className="boton-sec">Leer ticket</Submit>
+            </ActionForm>
+          ) : (
+            <p className="mt-2 text-gris">Se activa con la IA (ANTHROPIC_API_KEY). Por WhatsApp funciona igual: mandás la foto y listo.</p>
+          )}
+        </div>
         <p className="rotulo">Para probar</p>
         <ul className="mt-3 space-y-2">
           {EJEMPLOS.map((e) => (

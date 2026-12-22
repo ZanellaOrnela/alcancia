@@ -12,6 +12,8 @@ export const accounts = pgTable("accounts", {
   aliases: text("aliases").notNull().default(""),
   isMercadoPago: boolean("is_mercadopago").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
+  closingDay: integer("closing_day"),
+  dueDay: integer("due_day"),
   createdAt: createdAt(),
 });
 
@@ -119,6 +121,52 @@ export const settings = pgTable("settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const people = pgTable("people", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  aliases: text("aliases").notNull().default(""),
+  sharesByDefault: boolean("shares_by_default").notNull().default(true),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const sharedItems = pgTable("shared_items", {
+  id: serial("id").primaryKey(),
+  personId: integer("person_id")
+    .notNull()
+    .references(() => people.id, { onDelete: "cascade" }),
+  amountCents: money("amount_cents").notNull(),
+  currency: text("currency", { enum: ["ARS", "USD"] }).notNull().default("ARS"),
+  description: text("description").notNull().default(""),
+  occurredOn: date("occurred_on", { mode: "string" }).notNull(),
+  transactionId: integer("transaction_id").references(() => transactions.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+});
+
+export const goals = pgTable("goals", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  targetCents: money("target_cents").notNull(),
+  currency: text("currency", { enum: ["ARS", "USD"] }).notNull().default("ARS"),
+  targetDate: date("target_date", { mode: "string" }),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const goalContributions = pgTable("goal_contributions", {
+  id: serial("id").primaryKey(),
+  goalId: integer("goal_id")
+    .notNull()
+    .references(() => goals.id, { onDelete: "cascade" }),
+  amountCents: money("amount_cents").notNull(),
+  occurredOn: date("occurred_on", { mode: "string" }).notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export type Person = typeof people.$inferSelect;
+export type SharedItem = typeof sharedItems.$inferSelect;
+export type Goal = typeof goals.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;

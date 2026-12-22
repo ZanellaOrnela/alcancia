@@ -6,13 +6,21 @@ import { budgetStatuses } from "@/lib/repo/budgets";
 import { installmentsByMonth, listRecurringRules } from "@/lib/repo/plans";
 import { accountBalances, cashflow, categoryTotals, listTransactions, monthTotals } from "@/lib/repo/transactions";
 import { appContext } from "@/lib/server";
+import { listGoals } from "@/lib/repo/goals";
+import { cardStatements, compareWithPrevious, monthProjection } from "@/lib/repo/insights";
+import { inflationFactor, lastPublished, refreshIpc } from "@/lib/repo/ipc";
+import { refreshMep, currentRate, usdToArs } from "@/lib/repo/rates";
+import { sharedBalances } from "@/lib/repo/shared";
 
 const KIND_LABEL: Record<string, string> = { efectivo: "Efectivo", banco: "Banco", billetera: "Billetera", tarjeta_credito: "Tarjeta" };
 
 export default async function Home({ searchParams }: { searchParams: SearchParams }) {
   const { db, today } = await appContext();
   const month = await monthParam(searchParams, today);
-  const [totals, cats, budgets, flow, cuotas, balances, recent, rules] = await Promise.all([
+  const real = (await searchParams).real === "1";
+  const ipc = await refreshIpc(db, today);
+  const isCurrent = month === monthOf(today);
+  const [totals, cats, budgets, flow, cuotas, balances, recent, rules, projection, cards, shared, goals] = await Promise.all([
     monthTotals(db, month),
     categoryTotals(db, month),
     budgetStatuses(db, month),
@@ -21,9 +29,31 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     accountBalances(db, today),
     listTransactions(db, { upTo: today, limit: 6 }),
     listRecurringRules(db),
+    isCurrent ? monthProjection(db, today, month) : Promise.resolve(null),
+    cardStatements(db, today),
+    sharedBalances(db),
+    listGoals(db, today),
   ]);
+  const cmp = await compareWithPrevious(db, month, today, ipc);
+  const prevName = monthName(cmp.previousMonth).split(" ")[0]!;
+  const deltaByCat = new Map(cmp.categories.map((c) => [c.categoryId, c]));
+  // Gráfico en pesos de hoy: cada mes multiplicado por la inflación hasta el último dato del INDEC
+  const ipcLast = ipc ? lastPublished(ipc) : null;
+  const realFlow = real && ipc && ipcLast
+    ? flow.map((f) => {
+        const k = inflationFactor(ipc, f.month, ipcLast) ?? 1;
+        return { ...f, ingresos: Math.round(f.ingresos * k), gastos: Math.round(f.gastos * k) };
+      })
+    : flow;
+  const maxFlow = Math.max(1, ...realFlow.flatMap((f) => [f.ingresos, f.gastos]));
+  const hasUsd = balances.some((b) => b.currency === "USD" && b.balanceCents !== 0);
+  if (hasUsd) await refreshMep(db, today);
+  const rate = hasUsd ? await currentRate(db) : null;
+  const totalUsd = balances.filter((b) => b.currency === "USD").reduce((a, b) => a + b.balanceCents, 0);
+  const cardById = new Map(cards.map((c) => [c.accountId, c]));
+  const owedToMe = shared.filter((b) => b.balanceCents > 0).reduce((a, b) => a + b.balanceCents, 0);
+  const iOwe = shared.filter((b) => b.balanceCents < 0).reduce((a, b) => a - b.balanceCents, 0);
   const maxCat = Math.max(1, ...cats.map((c) => c.totalCents));
-  const maxFlow = Math.max(1, ...flow.flatMap((f) => [f.ingresos, f.gastos]));
   const maxCuota = Math.max(1, ...cuotas.map((c) => c.totalCents));
   const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b]));
   const totalArs = balances.filter((b) => b.currency === "ARS").reduce((a, b) => a + b.balanceCents, 0);
@@ -56,6 +86,24 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
             <dd className="mt-1 text-base font-semibold"><Money cents={cuotasDelMes} /></dd>
           </div>
         </dl>
+        {projection && (
+          <div className="hero-panel mt-6 max-w-xl rounded-2xl px-4 py-3 text-sm">
+            <p className="hero-muted">A fin de mes, después de fijos y cuotas</p>
+            <p className="mt-1 text-base font-semibold">
+              {projection.freeCents >= 0 ? (
+                <>
+                  <Money cents={projection.freeCents} /> libres
+                  <span className="font-normal hero-muted"> · <Money cents={projection.perDayCents} /> por día</span>
+                </>
+              ) : (
+                <>Faltan <Money cents={-projection.freeCents} /></>
+              )}
+            </p>
+            <p className="mt-0.5 hero-muted">
+              Al ritmo de estos días cerrarías con <Money cents={projection.atCurrentPaceCents} className="font-medium" />
+            </p>
+          </div>
+        )}
         <div className="mt-6 flex flex-wrap gap-2">
           <Link href="/movimientos#anotar" className="boton">Anotar gasto</Link>
           <Link href="/chat" className="boton-sec">Escribir al chat</Link>
@@ -77,7 +125,10 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
       <section aria-labelledby="cuentas-t">
         <div className="mb-3 flex items-baseline justify-between px-1">
           <h2 id="cuentas-t" className="display text-lg">Cuentas</h2>
-          <p className="text-sm text-gris">Total <Money cents={totalArs} className="font-semibold text-tinta" /></p>
+          <p className="text-right text-sm text-gris">
+            Total <Money cents={totalArs + (rate ? usdToArs(totalUsd, rate) : 0)} className="font-semibold text-tinta" />
+            {rate && <span className="block text-xs">con tus dólares al {rate.source === "manual" ? "valor que cargaste" : "MEP"}: <Money cents={rate.buyCents} /></span>}
+          </p>
         </div>
         <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:px-0">
           {balances.map((b) => (
@@ -85,6 +136,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
               <p className="text-xs text-gris">{KIND_LABEL[b.kind] ?? b.kind}</p>
               <p className="mt-0.5 truncate font-medium">{b.name}</p>
               <Money cents={b.balanceCents} currency={b.currency} className={`mt-4 block text-xl font-semibold ${b.balanceCents < 0 ? "text-coral-hondo" : ""}`} />
+              {b.currency === "USD" && rate && <Money cents={usdToArs(b.balanceCents, rate)} className="mt-0.5 block text-xs text-gris" />}
+              {cardById.get(b.accountId) && (
+                <p className="mt-2 text-xs text-gris">
+                  Resumen <Money cents={cardById.get(b.accountId)!.open.totalCents} currency={b.currency} className="font-medium text-tinta" /> · vence {shortDate(cardById.get(b.accountId)!.open.dueOn)}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -92,6 +149,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-12 lg:items-start">
         <Section title="En qué se fue" className="lg:col-span-7" aside={<Link className="enlace" href={`/movimientos?mes=${month}`}>Ver todo</Link>}>
+          {cmp.pct !== null && (
+            <p className="-mt-2 mb-4 text-sm text-tinta-2">
+              {cmp.pct === 0 ? "Lo mismo" : <><span className={cmp.pct > 0 ? "text-coral-hondo" : "text-menta-honda"}>{Math.abs(cmp.pct)}% {cmp.pct > 0 ? "más" : "menos"}</span></>}
+              {" "}{cmp.untilDay ? `que a esta altura de ${prevName}` : `que en ${prevName}`}
+              {cmp.realPct !== null && cmp.realPct !== cmp.pct && <span className="text-gris"> ({cmp.realPct > 0 ? "+" : ""}{cmp.realPct}% sin inflación)</span>}
+            </p>
+          )}
           {cats.length === 0 ? (
             <Empty>Todavía no hay gastos en {monthName(month)}. Anotá uno o escribile al chat “gasté 3500 en el super”.</Empty>
           ) : (
@@ -110,6 +174,14 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
                             {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
                           </span>
                         </div>
+                        {(() => {
+                          const d = deltaByCat.get(c.categoryId);
+                          return d && d.previousCents > 0 && Math.abs(d.deltaCents) >= 500_000 ? (
+                            <p className={`mt-0.5 text-xs ${d.deltaCents > 0 ? "text-coral-hondo" : "text-gris"}`}>
+                              {d.deltaCents > 0 ? "+" : "−"}<Money cents={Math.abs(d.deltaCents)} /> que en {prevName}
+                            </p>
+                          ) : null;
+                        })()}
                         <div className="mt-2">
                           <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--bar-in)"} />
                         </div>
@@ -122,9 +194,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           )}
         </Section>
 
-        <Section title="Últimos seis meses" className="lg:col-span-5">
+        <Section
+          title="Últimos seis meses"
+          className="lg:col-span-5"
+          aside={ipc ? <Link className="enlace" href={real ? `/?mes=${month}` : `/?mes=${month}&real=1`}>{real ? "Ver en pesos de cada mes" : "Ver en pesos de hoy"}</Link> : undefined}
+        >
           <div className="flex h-44 items-end gap-2" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
-            {flow.map((f) => (
+            {realFlow.map((f) => (
               <div key={f.month} className="flex flex-1 flex-col items-stretch gap-2">
                 <div className="flex h-36 items-end justify-center gap-1">
                   <div className="w-3 rounded-full" style={{ height: `${Math.max(3, (f.ingresos / maxFlow) * 100)}%`, background: "var(--bar-in)" }} />
@@ -138,6 +214,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-in)" }} />Entró</span>
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-out)" }} />Salió</span>
           </p>
+          {real && ipcLast && <p className="mt-2 text-xs text-gris">Ajustado por el IPC del INDEC, último dato: {monthName(ipcLast)}.</p>}
         </Section>
 
         <Section title="Movimientos" className="lg:col-span-7" aside={<Link className="enlace" href="/movimientos">Ver todo</Link>}>
@@ -176,6 +253,37 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
               ))}
             </div>
           </Section>
+
+          {goals.length > 0 && (
+            <Section title="Metas" aside={<Link className="enlace" href="/ahorro">Cómo llegar</Link>}>
+              <ul className="space-y-4">
+                {goals.slice(0, 3).map((g) => (
+                  <li key={g.id}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="truncate font-medium">{g.name}</span>
+                      <span className="text-sm"><Money cents={g.savedCents} currency={g.currency} className="font-semibold" /><span className="text-gris"> / <Money cents={g.targetCents} currency={g.currency} /></span></span>
+                    </div>
+                    <div className="mt-2"><Bar ratio={g.percent / 100} color="var(--accent)" /></div>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
+          {(owedToMe > 0 || iOwe > 0) && (
+            <Section title="Compartidos" aside={<Link className="enlace" href="/compartidos">Ver</Link>}>
+              <dl className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <dt className="text-gris">Te deben</dt>
+                  <dd className="mt-1 text-lg font-semibold"><Money cents={owedToMe} /></dd>
+                </div>
+                <div>
+                  <dt className="text-gris">Debés</dt>
+                  <dd className="mt-1 text-lg font-semibold"><Money cents={iOwe} /></dd>
+                </div>
+              </dl>
+            </Section>
+          )}
 
           <Section title="Fijos que vienen" aside={<Link className="enlace" href="/fijos">Ver</Link>}>
             {upcoming.length === 0 ? (

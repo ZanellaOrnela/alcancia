@@ -8,6 +8,8 @@ export const metadata: Metadata = {
   title: "Alcancía",
   description: "Finanzas personales con Mercado Pago y WhatsApp",
   robots: { index: false, follow: false },
+  appleWebApp: { capable: true, title: "Alcancía", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export async function generateViewport(): Promise<Viewport> {

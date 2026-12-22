@@ -9,12 +9,15 @@ const NAV = [
   { href: "/cuotas", label: "Cuotas" },
   { href: "/fijos", label: "Fijos" },
   { href: "/presupuestos", label: "Presupuestos" },
+  { href: "/ahorro", label: "Ahorro" },
+  { href: "/compartidos", label: "Compartidos" },
   { href: "/chat", label: "Chat" },
   { href: "/cuentas", label: "Cuentas" },
   { href: "/importar", label: "Conexiones" },
 ];
 
 function isActive(path: string, href: string) {
+  if (href === "/ahorro" && path.startsWith("/metas")) return true;
   return href === "/" ? path === "/" : path.startsWith(href);
 }
 

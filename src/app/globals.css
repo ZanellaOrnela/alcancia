@@ -286,3 +286,8 @@ h1, h2, h3 { text-wrap: balance; }
 [data-theme="bosque"] .hero .boton-sec { background: rgba(255, 255, 255, 0.12); color: var(--hero-text); }
 [data-theme="bosque"] .hero .boton-sec:hover { background: rgba(255, 255, 255, 0.2); }
 [data-theme="bosque"] .hero nav a { background: rgba(255, 255, 255, 0.12); color: var(--hero-text); }
+
+/* Panel dentro del bloque principal: sigue el color del texto, sirve en los tres temas */
+.hero-panel {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
