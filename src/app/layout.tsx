@@ -1,0 +1,43 @@
+import type { Metadata, Viewport } from "next";
+import { configReport } from "@/lib/env";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Alcancía",
+  description: "Finanzas personales con Mercado Pago y WhatsApp",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = { themeColor: "#f6f1e7", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const report = configReport();
+  return (
+    <html lang="es-AR">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
+        />
+      </head>
+      <body className="min-h-dvh antialiased">{report.core.ok ? children : <ConfigMissing problems={report.core.problems} />}</body>
+    </html>
+  );
+}
+
+/** Si falta configuración, la app no abre (no hay forma de entrar). Solo mostramos qué variables faltan. */
+function ConfigMissing({ problems }: { problems: string[] }) {
+  return (
+    <main className="mx-auto max-w-lg p-8">
+      <h1 className="text-3xl font-bold">Falta configuración</h1>
+      <p className="mt-2 text-gris">La app está cerrada hasta que cargues estas variables de entorno (mirá la guía de instalación):</p>
+      <ul className="mt-4 list-disc space-y-1 pl-6 text-sm">
+        {problems.map((p) => (
+          <li key={p}>{p.split(":")[0]}</li>
+        ))}
+      </ul>
+    </main>
+  );
+}

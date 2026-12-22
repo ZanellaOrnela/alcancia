@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme {
+  --color-crema: #f6f1e7;
+  --color-papel: #fffaf1;
+  --color-tinta: #2b2118;
+  --color-gris: #7a6e62;
+  --color-borde: #e6dccb;
+  --color-terracota: #c8553d;
+  --color-mostaza: #e0a458;
+  --color-oliva: #4f7942;
+  --color-ciruela: #6b4e71;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-crema);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.card {
+  background: var(--color-papel);
+  border: 1px solid var(--color-borde);
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+}
+
+.input {
+  width: 100%;
+  background: white;
+  border: 1px solid var(--color-borde);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.95rem;
+}
+.input:focus {
+  outline: 2px solid var(--color-mostaza);
+  outline-offset: 1px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
+  font-weight: 600;
+  background: var(--color-tinta);
+  color: var(--color-crema);
+  transition: opacity 0.15s;
+}
+.btn:hover { opacity: 0.88; }
+.btn:disabled { opacity: 0.5; }
+.btn-ghost {
+  background: transparent;
+  color: var(--color-tinta);
+  border: 1px solid var(--color-borde);
+}
+.btn-danger { background: transparent; color: var(--color-terracota); padding: 0.25rem 0.5rem; }
+
+.label { display: block; font-size: 0.8rem; color: var(--color-gris); margin-bottom: 0.25rem; font-weight: 500; }
+
+.bar { height: 0.6rem; border-radius: 999px; background: var(--color-borde); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 999px; }
