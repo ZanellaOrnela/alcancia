@@ -77,10 +77,10 @@ describe("bot", () => {
     const first = await respond(db, "pizza 5000", ctx);
     expect(first).toContain("Te quedan $ 5.000");
     const second = await respond(db, "helado 4000", ctx);
-    expect(second).toContain("⚠️");
+    expect(second).toContain("Ojo");
     expect(second).toContain("90%");
     const third = await respond(db, "sushi 3000", ctx);
-    expect(third).toContain("🚨");
+    expect(third).toContain("Te pasaste");
   });
 
   it("transferencia entre cuentas mueve saldos", async () => {

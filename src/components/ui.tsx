@@ -2,60 +2,69 @@ import Link from "next/link";
 import { formatMoney, type Currency } from "@/lib/money";
 import { monthName, shiftMonth } from "@/lib/dates";
 
+/** Monto con signo menos tipográfico (−) y números tabulares. */
 export function Money({ cents, currency = "ARS", sign = false, className = "" }: { cents: number; currency?: Currency | string; sign?: boolean; className?: string }) {
   const text = formatMoney(Math.abs(cents), currency as Currency);
-  const prefix = sign ? (cents > 0 ? "+" : cents < 0 ? "−" : "") : cents < 0 ? "−" : "";
-  return <span className={`tabular-nums ${className}`}>{prefix}{text}</span>;
+  const prefix = sign ? (cents > 0 ? "+ " : cents < 0 ? "− " : "") : cents < 0 ? "− " : "";
+  return <span className={`num whitespace-nowrap ${className}`}>{prefix}{text}</span>;
 }
 
-export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
+export function PageHeader({ title, kicker, children }: { title: string; kicker?: string; children?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <header className="mb-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div>
-        <h1 className="text-3xl font-bold">{title}</h1>
-        {subtitle && <p className="mt-1 text-gris">{subtitle}</p>}
+        {kicker && <p className="rotulo mb-1">{kicker}</p>}
+        <h1 className="serif text-4xl leading-[1.05] md:text-5xl">{title}</h1>
       </div>
       {children}
-    </div>
+    </header>
   );
 }
 
 export function MonthNav({ month, basePath, current }: { month: string; basePath: string; current: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <Link className="btn btn-ghost px-3" href={`${basePath}?mes=${shiftMonth(month, -1)}`} aria-label="Mes anterior">←</Link>
-      <span className="min-w-36 text-center font-display font-semibold capitalize">{monthName(month)}</span>
-      <Link className="btn btn-ghost px-3" href={`${basePath}?mes=${shiftMonth(month, 1)}`} aria-label="Mes siguiente">→</Link>
+    <nav aria-label="Cambiar de mes" className="flex items-center gap-1 text-sm">
+      <Link className="rounded px-2 py-1 text-gris transition-colors hover:bg-hueso hover:text-tinta" href={`${basePath}?mes=${shiftMonth(month, -1)}`} aria-label="Mes anterior">
+        ←
+      </Link>
+      <span className="min-w-32 text-center first-letter:uppercase">{monthName(month)}</span>
+      <Link className="rounded px-2 py-1 text-gris transition-colors hover:bg-hueso hover:text-tinta" href={`${basePath}?mes=${shiftMonth(month, 1)}`} aria-label="Mes siguiente">
+        →
+      </Link>
       {month !== current && (
-        <Link className="text-sm underline text-gris" href={basePath}>hoy</Link>
+        <Link className="enlace ml-2 text-gris" href={basePath}>
+          volver a hoy
+        </Link>
       )}
-    </div>
+    </nav>
   );
 }
 
-export function Bar({ ratio, color = "var(--color-mostaza)" }: { ratio: number; color?: string }) {
+export function Bar({ ratio, color = "var(--color-tinta)" }: { ratio: number; color?: string }) {
   const pct = Math.max(0, Math.min(1, ratio)) * 100;
   return (
-    <div className="bar" role="presentation">
+    <div className="barra" role="presentation">
       <span style={{ width: `${pct}%`, background: color }} />
     </div>
   );
 }
 
 export function levelColor(level: string): string {
-  return level === "excedido" ? "var(--color-terracota)" : level === "atencion" ? "var(--color-mostaza)" : "var(--color-oliva)";
+  return level === "excedido" ? "var(--color-coral)" : level === "atencion" ? "var(--color-durazno)" : "var(--color-tinta-2)";
+}
+
+export function Section({ title, aside, children, className = "" }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={className}>
+      <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-linea pb-2">
+        <h2 className="serif text-xl">{title}</h2>
+        {aside && <div className="text-sm">{aside}</div>}
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-borde p-4 text-center text-sm text-gris">{children}</p>;
-}
-
-export function Stat({ label, cents, tone }: { label: string; cents: number; tone?: "pos" | "neg" | "neutral" }) {
-  const color = tone === "pos" ? "text-oliva" : tone === "neg" ? "text-terracota" : "";
-  return (
-    <div className="card">
-      <p className="text-sm text-gris">{label}</p>
-      <p className={`mt-1 font-display text-2xl font-bold ${color}`}><Money cents={cents} /></p>
-    </div>
-  );
+  return <p className="max-w-prose py-6 text-sm leading-relaxed text-gris">{children}</p>;
 }

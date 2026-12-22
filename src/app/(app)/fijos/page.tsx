@@ -1,6 +1,6 @@
 import { ActionForm, Submit } from "@/components/forms";
 import { AccountSelect, CategorySelect, CurrencySelect } from "@/components/selects";
-import { Empty, Money, PageHeader } from "@/components/ui";
+import { Empty, Money, PageHeader, Section } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
 import { monthlyEquivalent } from "@/lib/domain/recurrence";
 import { listAccounts, listCategories } from "@/lib/repo/catalog";
@@ -17,88 +17,105 @@ export default async function Fijos() {
     rules
       .filter((r) => r.rule.active && r.rule.kind === kind && r.rule.currency === "ARS")
       .reduce((a, r) => a + monthlyEquivalent(r.rule.amountCents, r.rule.frequency), 0);
+  const gastos = rules.filter((r) => r.rule.kind === "gasto");
+  const ingresos = rules.filter((r) => r.rule.kind === "ingreso");
+
+  const list = (items: typeof rules) => (
+    <ul className="divide-y divide-linea">
+      {items.map(({ rule, categoryName }) => (
+        <li key={rule.id} className={`group grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 ${rule.active ? "" : "text-gris"}`}>
+          <p className="text-lg">{rule.description}</p>
+          <Money cents={rule.amountCents} currency={rule.currency} className="text-right text-lg" />
+          <p className="text-sm text-tinta-2">
+            {FREQ[rule.frequency]} · {categoryName ?? "sin categoría"} · {rule.active ? `próximo ${shortDate(rule.nextRunOn)}` : "en pausa"}
+            {rule.endOn && ` · hasta ${shortDate(rule.endOn)}`}
+          </p>
+          <div className="flex justify-end gap-4 text-sm opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <form action={toggleRule}>
+              <input type="hidden" name="id" value={rule.id} />
+              <input type="hidden" name="active" value={String(!rule.active)} />
+              <button className="enlace text-tinta-2">{rule.active ? "pausar" : "reanudar"}</button>
+            </form>
+            <form action={removeRule}>
+              <input type="hidden" name="id" value={rule.id} />
+              <button className="borrar">borrar</button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <>
-      <PageHeader title="Gastos e ingresos fijos" subtitle="Se cargan solos cada vez que vencen.">
-        <div className="text-right text-sm">
-          <p>Fijos por mes: <Money cents={monthly("gasto")} className="font-semibold text-terracota" /></p>
-          <p>Ingresos fijos: <Money cents={monthly("ingreso")} className="font-semibold text-oliva" /></p>
-        </div>
+    <div className="entrar">
+      <PageHeader title="Fijos" kicker="Se anotan solos cuando vencen">
+        <dl className="flex gap-10 text-right">
+          <div>
+            <dt className="rotulo">Gastos por mes</dt>
+            <dd className="serif mt-1 text-3xl"><Money cents={monthly("gasto")} /></dd>
+          </div>
+          <div>
+            <dt className="rotulo">Ingresos por mes</dt>
+            <dd className="serif mt-1 text-3xl text-menta-honda"><Money cents={monthly("ingreso")} /></dd>
+          </div>
+        </dl>
       </PageHeader>
 
-      <section className="card">
-        {rules.length === 0 ? (
-          <Empty>Agendá el alquiler, Netflix o el gym. También podés escribir en el chat “netflix 9500 todos los meses”.</Empty>
-        ) : (
-          <ul className="divide-y divide-borde">
-            {rules.map(({ rule, categoryEmoji, categoryName }) => (
-              <li key={rule.id} className={`flex flex-wrap items-center justify-between gap-3 py-3 ${rule.active ? "" : "opacity-50"}`}>
-                <div>
-                  <p className="font-semibold">{categoryEmoji} {rule.description}</p>
-                  <p className="text-xs text-gris">
-                    {categoryName} · {FREQ[rule.frequency]} · {rule.active ? `próximo ${shortDate(rule.nextRunOn)}` : "pausado"}
-                    {rule.endOn && ` · hasta ${shortDate(rule.endOn)}`}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Money cents={rule.amountCents} currency={rule.currency} className={rule.kind === "ingreso" ? "text-oliva" : ""} />
-                  <form action={toggleRule}>
-                    <input type="hidden" name="id" value={rule.id} />
-                    <input type="hidden" name="active" value={String(!rule.active)} />
-                    <button className="btn btn-ghost px-3 py-1 text-xs">{rule.active ? "pausar" : "reanudar"}</button>
-                  </form>
-                  <form action={removeRule}>
-                    <input type="hidden" name="id" value={rule.id} />
-                    <button className="btn-danger text-xs">borrar</button>
-                  </form>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[1fr_22rem]">
+        <div className="space-y-12">
+          <Section title="Gastos">
+            {gastos.length === 0 ? <Empty>Nada agendado. Probá con el alquiler o una suscripción, o escribile al chat “netflix 9500 todos los meses”.</Empty> : list(gastos)}
+          </Section>
+          {ingresos.length > 0 && <Section title="Ingresos">{list(ingresos)}</Section>}
+        </div>
 
-      <section className="mt-6 card">
-        <h2 className="text-lg font-bold">Agendar un fijo</h2>
-        <ActionForm action={addRule} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2">
-            <label className="label" htmlFor="description">Descripción</label>
-            <input id="description" name="description" className="input" required maxLength={200} placeholder="Alquiler" />
+        <aside className="lg:sticky lg:top-8 lg:self-start">
+          <div className="hoja p-6">
+            <h2 className="serif text-xl">Agendar</h2>
+            <ActionForm action={addRule} className="mt-5 grid gap-4">
+              <div>
+                <label className="etiqueta" htmlFor="description">Qué es</label>
+                <input id="description" name="description" className="campo" required maxLength={200} placeholder="Alquiler" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="etiqueta" htmlFor="amount">Monto</label>
+                  <input id="amount" name="amount" className="campo num" inputMode="decimal" required placeholder="350.000" />
+                </div>
+                <div>
+                  <label className="etiqueta" htmlFor="kind">Tipo</label>
+                  <select id="kind" name="kind" className="campo" defaultValue="gasto">
+                    <option value="gasto">Gasto</option>
+                    <option value="ingreso">Ingreso</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="etiqueta" htmlFor="frequency">Cada cuánto</label>
+                <select id="frequency" name="frequency" className="campo" defaultValue="mensual">
+                  <option value="mensual">Todos los meses</option>
+                  <option value="semanal">Todas las semanas</option>
+                  <option value="anual">Una vez por año</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="etiqueta" htmlFor="startOn">Desde</label>
+                  <input id="startOn" name="startOn" type="date" className="campo" defaultValue={today} required />
+                </div>
+                <div>
+                  <label className="etiqueta" htmlFor="endOn">Hasta</label>
+                  <input id="endOn" name="endOn" type="date" className="campo" />
+                </div>
+              </div>
+              <CurrencySelect />
+              <CategorySelect categories={categories} />
+              <AccountSelect accounts={accounts} />
+              <Submit className="boton w-full">Agendar</Submit>
+            </ActionForm>
           </div>
-          <div>
-            <label className="label" htmlFor="kind">Tipo</label>
-            <select id="kind" name="kind" className="input" defaultValue="gasto">
-              <option value="gasto">Gasto</option>
-              <option value="ingreso">Ingreso</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="amount">Monto</label>
-            <input id="amount" name="amount" className="input" inputMode="decimal" required placeholder="350.000" />
-          </div>
-          <div>
-            <label className="label" htmlFor="frequency">Cada cuánto</label>
-            <select id="frequency" name="frequency" className="input" defaultValue="mensual">
-              <option value="mensual">Todos los meses</option>
-              <option value="semanal">Todas las semanas</option>
-              <option value="anual">Todos los años</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="startOn">Desde</label>
-            <input id="startOn" name="startOn" type="date" className="input" defaultValue={today} required />
-          </div>
-          <div>
-            <label className="label" htmlFor="endOn">Hasta (opcional)</label>
-            <input id="endOn" name="endOn" type="date" className="input" />
-          </div>
-          <CurrencySelect />
-          <CategorySelect categories={categories} />
-          <AccountSelect accounts={accounts} />
-          <div className="flex items-end"><Submit>Agendar</Submit></div>
-        </ActionForm>
-      </section>
-    </>
+        </aside>
+      </div>
+    </div>
   );
 }

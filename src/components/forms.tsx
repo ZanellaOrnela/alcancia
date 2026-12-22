@@ -9,14 +9,10 @@ type Action = (prev: ActionState, data: FormData) => Promise<ActionState>;
 export function ActionForm({ action, children, className = "", resetOnSuccess = true }: { action: Action; children: React.ReactNode; className?: string; resetOnSuccess?: boolean }) {
   const [state, formAction] = useActionState(action, null);
   return (
-    <form
-      action={formAction}
-      className={className}
-      key={resetOnSuccess && state?.ok ? String(state.nonce ?? state.message) : "form"}
-    >
+    <form action={formAction} className={className} key={resetOnSuccess && state?.ok ? String(state.nonce ?? state.message) : "form"}>
       {children}
-      {state && (
-        <p role="status" className={`mt-2 text-sm ${state.ok ? "text-oliva" : "text-terracota"}`}>
+      {state && state.message && (
+        <p role="status" className={`col-span-full mt-1 text-sm ${state.ok ? "text-menta-honda" : "text-coral-hondo"}`}>
           {state.message}
         </p>
       )}
@@ -24,10 +20,10 @@ export function ActionForm({ action, children, className = "", resetOnSuccess = 
   );
 }
 
-export function Submit({ children, className = "btn" }: { children: React.ReactNode; className?: string }) {
+export function Submit({ children, className = "boton" }: { children: React.ReactNode; className?: string }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={className} disabled={pending}>
+    <button type="submit" className={className} disabled={pending} aria-busy={pending}>
       {pending ? "Guardando…" : children}
     </button>
   );

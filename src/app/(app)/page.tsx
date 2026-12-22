@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Bar, Empty, levelColor, Money, MonthNav, PageHeader, Stat } from "@/components/ui";
-import { monthName, monthOf, shortDate, shiftMonth } from "@/lib/dates";
+import { Bar, Empty, levelColor, Money, MonthNav, Section } from "@/components/ui";
+import { monthName, monthOf, shortDate } from "@/lib/dates";
 import { monthParam, type SearchParams } from "@/lib/params";
 import { budgetStatuses } from "@/lib/repo/budgets";
 import { installmentsByMonth, listRecurringRules } from "@/lib/repo/plans";
@@ -17,147 +17,155 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     cashflow(db, month, 6),
     installmentsByMonth(db, month, 6),
     accountBalances(db, today),
-    listTransactions(db, { upTo: today, limit: 8 }),
+    listTransactions(db, { upTo: today, limit: 7 }),
     listRecurringRules(db),
   ]);
   const maxCat = Math.max(1, ...cats.map((c) => c.totalCents));
   const maxFlow = Math.max(1, ...flow.flatMap((f) => [f.ingresos, f.gastos]));
-  const maxCuota = Math.max(1, ...cuotas.map((c) => c.totalCents));
   const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b]));
   const totalArs = balances.filter((b) => b.currency === "ARS").reduce((a, b) => a + b.balanceCents, 0);
-  const upcoming = rules.filter((r) => r.rule.active && r.rule.kind === "gasto").slice(0, 4);
+  const upcoming = rules.filter((r) => r.rule.active && r.rule.kind === "gasto").slice(0, 5);
+  const cuotasDelMes = cuotas[0]?.totalCents ?? 0;
+  const isCurrent = month === monthOf(today);
 
   return (
-    <>
-      <PageHeader title="Hola 👋" subtitle={`Así vienen tus finanzas en ${monthName(month)}.`}>
+    <div className="entrar">
+      {/* Cabecera: el número que importa, grande */}
+      <section className="mb-14 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
+        <div>
+          <p className="rotulo first-letter:uppercase">{isCurrent ? `Balance de ${monthName(month)}` : monthName(month)}</p>
+          <p className={`serif num mt-2 text-6xl leading-none md:text-8xl ${totals.balance < 0 ? "text-coral-hondo" : ""}`}>
+            <Money cents={totals.balance} />
+          </p>
+          <p className="mt-5 max-w-xl leading-relaxed text-tinta-2">
+            Entraron <Money cents={totals.ingresos} className="font-semibold text-tinta" /> y salieron{" "}
+            <Money cents={totals.gastos} className="font-semibold text-tinta" />
+            {cuotasDelMes > 0 && (
+              <>
+                , de los cuales <Money cents={cuotasDelMes} className="font-semibold text-tinta" /> son cuotas
+              </>
+            )}
+            .
+          </p>
+        </div>
         <MonthNav month={month} basePath="/" current={monthOf(today)} />
-      </PageHeader>
+      </section>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Ingresos" cents={totals.ingresos} tone="pos" />
-        <Stat label="Gastos" cents={totals.gastos} tone="neg" />
-        <Stat label="Balance" cents={totals.balance} tone={totals.balance >= 0 ? "pos" : "neg"} />
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-5">
-        <section className="card lg:col-span-3">
-          <h2 className="text-xl font-bold">En qué se fue la plata</h2>
+      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-12">
+        <Section title="En qué se fue" className="lg:col-span-7" aside={<Link className="enlace text-gris" href={`/movimientos?mes=${month}`}>ver movimientos</Link>}>
           {cats.length === 0 ? (
-            <div className="mt-4"><Empty>Todavía no hay gastos este mes. Cargá uno en Movimientos o por el chat.</Empty></div>
+            <Empty>Todavía no hay gastos en {monthName(month)}. Cargá uno en Movimientos o escribile al chat, por ejemplo “gasté 3500 en el super”.</Empty>
           ) : (
-            <ul className="mt-4 space-y-3">
+            <ul className="space-y-4">
               {cats.map((c) => {
                 const b = c.categoryId ? budgetByCat.get(c.categoryId) : undefined;
                 return (
-                  <li key={c.categoryId ?? "none"}>
-                    <div className="flex justify-between text-sm">
-                      <span>{c.emoji} {c.name}</span>
-                      <span>
-                        <Money cents={c.totalCents} />
-                        {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
-                      </span>
+                  <li key={c.categoryId ?? "none"} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5">
+                    <Link href={`/movimientos?mes=${month}${c.categoryId ? `&categoria=${c.categoryId}` : ""}`} className="truncate hover:underline">
+                      {c.name}
+                    </Link>
+                    <span className="text-right text-sm">
+                      <Money cents={c.totalCents} className="font-medium" />
+                      {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
+                    </span>
+                    <div className="col-span-2">
+                      <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--color-tinta-2)"} />
                     </div>
-                    <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--color-mostaza)"} />
                   </li>
                 );
               })}
             </ul>
           )}
-        </section>
+        </Section>
 
-        <section className="card lg:col-span-2">
-          <h2 className="text-xl font-bold">Tus cuentas</h2>
-          <ul className="mt-4 space-y-2">
-            {balances.map((b) => (
-              <li key={b.accountId} className="flex justify-between">
-                <span>{b.name}</span>
-                <Money cents={b.balanceCents} currency={b.currency} className={b.balanceCents < 0 ? "text-terracota" : ""} />
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex justify-between border-t border-borde pt-3 font-semibold">
-            <span>Total en pesos</span>
-            <Money cents={totalArs} />
-          </div>
-        </section>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="card">
-          <h2 className="text-xl font-bold">Últimos 6 meses</h2>
-          <div className="mt-4 flex h-44 items-end gap-3">
-            {flow.map((f) => (
-              <div key={f.month} className="flex flex-1 flex-col items-center gap-1">
-                <div className="flex h-36 w-full items-end justify-center gap-1">
-                  <div className="w-3 rounded-t bg-oliva" style={{ height: `${(f.ingresos / maxFlow) * 100}%` }} title={`Ingresos ${f.ingresos / 100}`} />
-                  <div className="w-3 rounded-t bg-terracota" style={{ height: `${(f.gastos / maxFlow) * 100}%` }} title={`Gastos ${f.gastos / 100}`} />
+        <div className="space-y-14 lg:col-span-5">
+          <Section title="Cuentas" aside={<span className="text-gris">hoy</span>}>
+            <dl className="divide-y divide-linea">
+              {balances.map((b) => (
+                <div key={b.accountId} className="flex items-baseline justify-between py-2.5">
+                  <dt>{b.name}</dt>
+                  <dd><Money cents={b.balanceCents} currency={b.currency} className={b.balanceCents < 0 ? "text-coral-hondo" : ""} /></dd>
                 </div>
-                <span className="text-xs capitalize text-gris">{monthName(f.month).slice(0, 3)}</span>
+              ))}
+              <div className="flex items-baseline justify-between pt-3">
+                <dt className="rotulo">Total en pesos</dt>
+                <dd className="serif text-2xl"><Money cents={totalArs} /></dd>
+              </div>
+            </dl>
+          </Section>
+
+          <Section title="Fijos que vienen" aside={<Link className="enlace text-gris" href="/fijos">todos</Link>}>
+            {upcoming.length === 0 ? (
+              <Empty>Agendá el alquiler, el gym o Netflix y se cargan solos cada mes.</Empty>
+            ) : (
+              <ul className="divide-y divide-linea text-[0.95rem]">
+                {upcoming.map(({ rule }) => (
+                  <li key={rule.id} className="flex items-baseline justify-between gap-3 py-2.5">
+                    <span>
+                      <span className="num mr-3 inline-block w-10 text-sm text-gris">{shortDate(rule.nextRunOn)}</span>
+                      {rule.description}
+                    </span>
+                    <Money cents={rule.amountCents} currency={rule.currency} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+
+        <Section title="Seis meses" className="lg:col-span-7">
+          <div className="flex h-48 items-end gap-2 md:gap-4" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
+            {flow.map((f) => (
+              <div key={f.month} className="flex flex-1 flex-col items-stretch gap-2">
+                <div className="flex h-40 items-end justify-center gap-[3px]">
+                  <div className="w-2.5 rounded-t-[2px] bg-tinta" style={{ height: `${Math.max(1, (f.ingresos / maxFlow) * 100)}%` }} />
+                  <div className="w-2.5 rounded-t-[2px] bg-coral" style={{ height: `${Math.max(1, (f.gastos / maxFlow) * 100)}%` }} />
+                </div>
+                <span className={`text-center text-xs ${f.month === month ? "font-semibold text-tinta" : "text-gris"}`}>{monthName(f.month).slice(0, 3)}</span>
               </div>
             ))}
           </div>
-          <p className="mt-2 text-xs text-gris"><span className="text-oliva">■</span> ingresos · <span className="text-terracota">■</span> gastos</p>
-        </section>
+          <p className="mt-3 flex gap-5 text-xs text-gris">
+            <span><span className="mr-1.5 inline-block size-2 bg-tinta align-middle" />ingresos</span>
+            <span><span className="mr-1.5 inline-block size-2 bg-coral align-middle" />gastos</span>
+          </p>
+        </Section>
 
-        <section className="card">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-bold">Cuotas por mes</h2>
-            <Link href="/cuotas" className="text-sm underline text-gris">ver todas</Link>
-          </div>
-          <ul className="mt-4 space-y-2">
-            {cuotas.map((c) => (
-              <li key={c.month} className="grid grid-cols-[6rem_1fr_7rem] items-center gap-3 text-sm">
-                <span className="capitalize">{monthName(c.month).replace(/ \d+$/, "")}</span>
-                <Bar ratio={c.totalCents / maxCuota} color="var(--color-ciruela)" />
-                <span className="text-right"><Money cents={c.totalCents} /></span>
+        <Section title="Cuotas que vienen" className="lg:col-span-5" aside={<Link className="enlace text-gris" href="/cuotas">detalle</Link>}>
+          <ol className="grid grid-cols-3 gap-x-4 gap-y-5">
+            {cuotas.map((c, i) => (
+              <li key={c.month} className={i === 0 ? "" : "text-tinta-2"}>
+                <p className="rotulo first-letter:uppercase">{monthName(c.month).replace(/ \d+$/, "")}</p>
+                <p className={`mt-1 ${i === 0 ? "serif text-2xl" : "text-lg"}`}><Money cents={c.totalCents} /></p>
               </li>
             ))}
-          </ul>
-        </section>
-      </div>
+          </ol>
+        </Section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="card">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-bold">Últimos movimientos</h2>
-            <Link href="/movimientos" className="text-sm underline text-gris">ver todos</Link>
-          </div>
+        <Section title="Últimos movimientos" className="lg:col-span-12" aside={<Link className="enlace text-gris" href="/movimientos">todos</Link>}>
           {recent.length === 0 ? (
-            <div className="mt-4"><Empty>Sin movimientos todavía.</Empty></div>
+            <Empty>Sin movimientos todavía.</Empty>
           ) : (
-            <ul className="mt-3 divide-y divide-borde">
+            <ul className="divide-y divide-linea">
               {recent.map((t) => (
-                <li key={t.id} className="flex items-center justify-between py-2 text-sm">
+                <li key={t.id} className="grid grid-cols-[3rem_1fr_auto] items-baseline gap-3 py-2.5">
+                  <span className="num text-sm text-gris">{shortDate(t.occurredOn)}</span>
                   <span className="truncate">
-                    <span className="text-gris">{shortDate(t.occurredOn)}</span> {t.kind === "transferencia" ? "↔️" : (t.categoryEmoji ?? "•")} {t.description}
+                    {t.description}
+                    <span className="ml-2 text-sm text-gris">{t.kind === "transferencia" ? "transferencia" : t.categoryName}</span>
                   </span>
-                  <Money cents={t.kind === "ingreso" ? t.amountCents : t.kind === "gasto" ? -t.amountCents : 0} currency={t.currency} sign className={t.kind === "ingreso" ? "text-oliva" : ""} />
+                  <Money
+                    cents={t.kind === "ingreso" ? t.amountCents : t.kind === "gasto" ? -t.amountCents : t.amountCents}
+                    currency={t.currency}
+                    sign={t.kind !== "transferencia"}
+                    className={t.kind === "ingreso" ? "text-menta-honda" : ""}
+                  />
                 </li>
               ))}
             </ul>
           )}
-        </section>
-
-        <section className="card">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-bold">Próximos fijos</h2>
-            <Link href="/fijos" className="text-sm underline text-gris">ver todos</Link>
-          </div>
-          {upcoming.length === 0 ? (
-            <div className="mt-4"><Empty>Agendá alquiler, suscripciones o el gym en Fijos.</Empty></div>
-          ) : (
-            <ul className="mt-3 divide-y divide-borde">
-              {upcoming.map(({ rule, categoryEmoji }) => (
-                <li key={rule.id} className="flex justify-between py-2 text-sm">
-                  <span>{categoryEmoji} {rule.description} <span className="text-gris">· {shortDate(rule.nextRunOn)}</span></span>
-                  <Money cents={rule.amountCents} currency={rule.currency} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {month !== monthOf(today) && <p className="mt-3 text-xs text-gris">Mirando {monthName(month)}. <Link className="underline" href={`/?mes=${shiftMonth(monthOf(today), 0)}`}>Volver a este mes</Link></p>}
-        </section>
+        </Section>
       </div>
-    </>
+    </div>
   );
 }

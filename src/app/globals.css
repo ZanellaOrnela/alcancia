@@ -1,72 +1,199 @@
 @import "tailwindcss";
 
+/*
+ * Alcancía usa la paleta de ORNE: crema, tinta cálida y coral como único acento.
+ * Durazno y menta aparecen solo para estados (atención / a favor).
+ */
 @theme {
-  --color-crema: #f6f1e7;
-  --color-papel: #fffaf1;
-  --color-tinta: #2b2118;
-  --color-gris: #7a6e62;
-  --color-borde: #e6dccb;
-  --color-terracota: #c8553d;
-  --color-mostaza: #e0a458;
-  --color-oliva: #4f7942;
-  --color-ciruela: #6b4e71;
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --color-crema: #f5efe6;
+  --color-hueso: #ece4d6;
+  --color-papel: #fbf8f2;
+  --color-tinta: #231c16;
+  --color-tinta-2: #4a4038;
+  --color-gris: #7c7268;
+  --color-linea: #dfd4c3;
+  --color-coral: #f4676b;
+  --color-coral-hondo: #b9434a;
+  --color-durazno: #f0a868;
+  --color-menta: #8fd4c8;
+  --color-menta-honda: #2f6f63;
+  --color-dorado: #f5d98a;
+  --font-serif: "Noto Serif Display", ui-serif, Georgia, serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --radius-chico: 4px;
+  --radius-medio: 10px;
 }
 
 html {
   background: var(--color-crema);
   color: var(--color-tinta);
   font-family: var(--font-sans);
+  font-feature-settings: "ss01";
+  scroll-behavior: smooth;
 }
 
-h1, h2, h3, .font-display {
-  font-family: var(--font-display);
-  letter-spacing: -0.01em;
+/* Grano sutil para que el fondo no sea un plano digital */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0.35;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.14 0 0 0 0 0.11 0 0 0 0 0.09 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.card {
+.serif {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Rótulos chicos de sección: minúscula, tracking leve, sin mayúsculas gritadas */
+.rotulo {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--color-gris);
+  letter-spacing: 0.02em;
+}
+
+.regla {
+  border-top: 1px solid var(--color-linea);
+}
+
+.hoja {
   background: var(--color-papel);
-  border: 1px solid var(--color-borde);
-  border-radius: 1.25rem;
-  padding: 1.25rem;
+  border-radius: var(--radius-medio);
+  box-shadow: 0 1px 0 rgba(120, 90, 60, 0.06), 0 12px 32px -24px rgba(120, 90, 60, 0.35);
 }
 
-.input {
+.campo {
   width: 100%;
-  background: white;
-  border: 1px solid var(--color-borde);
-  border-radius: 0.75rem;
-  padding: 0.55rem 0.75rem;
+  background: var(--color-papel);
+  border: 1px solid var(--color-linea);
+  border-radius: var(--radius-chico);
+  padding: 0.6rem 0.75rem;
   font-size: 0.95rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
-.input:focus {
-  outline: 2px solid var(--color-mostaza);
-  outline-offset: 1px;
+.campo::placeholder { color: #a99e92; }
+.campo:hover { border-color: #cbbda8; }
+.campo:focus {
+  outline: none;
+  border-color: var(--color-tinta);
+  box-shadow: 0 0 0 3px rgba(244, 103, 107, 0.18);
 }
 
-.btn {
+.etiqueta {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-tinta-2);
+  margin-bottom: 0.3rem;
+  font-weight: 500;
+}
+
+.boton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  border-radius: 999px;
-  padding: 0.55rem 1.1rem;
+  border-radius: var(--radius-chico);
+  padding: 0.6rem 1.1rem;
   font-weight: 600;
+  font-size: 0.92rem;
   background: var(--color-tinta);
   color: var(--color-crema);
-  transition: opacity 0.15s;
+  transition: background 0.2s, transform 0.15s;
 }
-.btn:hover { opacity: 0.88; }
-.btn:disabled { opacity: 0.5; }
-.btn-ghost {
-  background: transparent;
+.boton:hover { background: #3a2f26; }
+.boton:active { transform: translateY(1px); }
+.boton:disabled { opacity: 0.55; cursor: progress; }
+.boton:focus-visible, .enlace:focus-visible, .tab:focus-visible {
+  outline: 2px solid var(--color-coral);
+  outline-offset: 2px;
+}
+
+.enlace {
   color: var(--color-tinta);
-  border: 1px solid var(--color-borde);
+  text-decoration: underline;
+  text-decoration-color: var(--color-linea);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s;
 }
-.btn-danger { background: transparent; color: var(--color-terracota); padding: 0.25rem 0.5rem; }
+.enlace:hover { text-decoration-color: var(--color-coral); }
 
-.label { display: block; font-size: 0.8rem; color: var(--color-gris); margin-bottom: 0.25rem; font-weight: 500; }
+.borrar {
+  font-size: 0.78rem;
+  color: var(--color-gris);
+  transition: color 0.2s;
+}
+.borrar:hover { color: var(--color-coral-hondo); }
 
-.bar { height: 0.6rem; border-radius: 999px; background: var(--color-borde); overflow: hidden; }
-.bar > span { display: block; height: 100%; border-radius: 999px; }
+.tab {
+  position: relative;
+  padding: 0.35rem 0;
+  color: var(--color-tinta-2);
+  transition: color 0.2s;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--color-tinta); }
+.tab[aria-current="page"] { color: var(--color-tinta); font-weight: 600; }
+.tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  background: var(--color-coral);
+}
+
+.barra {
+  height: 6px;
+  background: var(--color-hueso);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.barra > span {
+  display: block;
+  height: 100%;
+}
+
+@keyframes entrar {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.entrar > * {
+  animation: entrar 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.entrar > *:nth-child(2) { animation-delay: 60ms; }
+.entrar > *:nth-child(3) { animation-delay: 120ms; }
+.entrar > *:nth-child(4) { animation-delay: 180ms; }
+.entrar > *:nth-child(5) { animation-delay: 240ms; }
+@media (prefers-reduced-motion: reduce) {
+  .entrar > * { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+.boton-sec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-chico);
+  padding: 0.5rem 0.9rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+  border: 1px solid var(--color-linea);
+  color: var(--color-tinta);
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+.boton-sec:hover { border-color: var(--color-tinta-2); background: var(--color-papel); }
+.boton-sec:active { transform: translateY(1px); }

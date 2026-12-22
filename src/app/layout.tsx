@@ -19,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap"
         />
       </head>
       <body className="min-h-dvh antialiased">{report.core.ok ? children : <ConfigMissing problems={report.core.problems} />}</body>
@@ -30,9 +30,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 /** Si falta configuración, la app no abre (no hay forma de entrar). Solo mostramos qué variables faltan. */
 function ConfigMissing({ problems }: { problems: string[] }) {
   return (
-    <main className="mx-auto max-w-lg p-8">
-      <h1 className="text-3xl font-bold">Falta configuración</h1>
-      <p className="mt-2 text-gris">La app está cerrada hasta que cargues estas variables de entorno (mirá la guía de instalación):</p>
+    <main className="mx-auto max-w-lg px-6 py-16">
+      <h1 className="serif text-4xl">Falta configuración</h1>
+      <p className="mt-3 leading-relaxed text-gris">La app está cerrada hasta que cargues estas variables de entorno (mirá la guía de instalación):</p>
       <ul className="mt-4 list-disc space-y-1 pl-6 text-sm">
         {problems.map((p) => (
           <li key={p}>{p.split(":")[0]}</li>

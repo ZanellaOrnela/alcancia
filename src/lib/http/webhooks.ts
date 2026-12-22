@@ -76,7 +76,7 @@ export async function whatsappReceive(req: Request, fetchImpl: typeof fetch = fe
       const today = todayIn(core.APP_TIMEZONE);
       const reply =
         m.text === null
-          ? "Por ahora solo entiendo mensajes de texto ✍️"
+          ? "Por ahora solo entiendo mensajes de texto."
           : await handleIncoming(db, m.text, { channel: "whatsapp", today, ai: makeAiParser(db) });
       await sendWhatsAppText(env, m.from, reply, fetchImpl);
     }

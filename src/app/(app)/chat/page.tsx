@@ -6,40 +6,53 @@ import { recentMessages } from "@/lib/repo/messages";
 import { appContext } from "@/lib/server";
 import { sendChat } from "../actions";
 
+const EJEMPLOS = ["gasté 3500 en el super", "cobré 850k de sueldo", "resumen", "cuotas"];
+
 export default async function Chat() {
   const { db } = await appContext();
   const messages = await recentMessages(db, 80);
   const wa = whatsappModule().status === "on";
   const ai = aiModule().status === "on";
   return (
-    <>
-      <PageHeader
-        title="Chat"
-        subtitle={`El mismo bot que en WhatsApp${wa ? " (conectado)" : " (WhatsApp todavía no está configurado)"}${ai ? ", con IA para los mensajes difíciles" : ""}.`}
-      />
-      <section className="card flex min-h-[60dvh] flex-col">
-        <div className="flex flex-1 flex-col-reverse gap-2 overflow-y-auto pb-3">
-          <div className="flex flex-col gap-2">
-            {messages.length === 0 && <Bubble side="out" body={HELP} />}
-            {messages.map((m) => (
-              <Bubble key={m.id} side={m.direction} body={m.body} channel={m.channel} />
-            ))}
+    <div className="entrar grid gap-12 lg:grid-cols-[1fr_18rem]">
+      <div>
+        <PageHeader title="Chat" kicker={wa ? "Lo mismo que por WhatsApp" : "WhatsApp todavía no está conectado"} />
+        <section aria-label="Conversación" className="hoja flex min-h-[62dvh] flex-col">
+          <div className="flex flex-1 flex-col-reverse overflow-y-auto px-5 py-6 md:px-8">
+            <ol className="flex flex-col gap-3">
+              {messages.length === 0 && <Bubble side="out" body={HELP} />}
+              {messages.map((m) => (
+                <Bubble key={m.id} side={m.direction} body={m.body} channel={m.channel} />
+              ))}
+            </ol>
           </div>
-        </div>
-        <ActionForm action={sendChat} className="flex gap-2 border-t border-borde pt-3">
-          <input name="message" className="input" placeholder='Ej: "gasté 3500 en el super"' autoComplete="off" maxLength={500} required autoFocus />
-          <Submit>Enviar</Submit>
-        </ActionForm>
-      </section>
-    </>
+          <ActionForm action={sendChat} className="flex gap-2 border-t border-linea p-3 md:p-4">
+            <label htmlFor="message" className="sr-only">Mensaje</label>
+            <input id="message" name="message" className="campo border-0 bg-transparent focus:shadow-none" placeholder="Escribí como le hablarías a una amiga" autoComplete="off" maxLength={500} required autoFocus />
+            <Submit>Enviar</Submit>
+          </ActionForm>
+        </section>
+      </div>
+      <aside className="text-sm lg:pt-24">
+        <p className="rotulo">Para probar</p>
+        <ul className="mt-3 space-y-2">
+          {EJEMPLOS.map((e) => (
+            <li key={e} className="text-tinta-2">“{e}”</li>
+          ))}
+        </ul>
+        <p className="mt-6 leading-relaxed text-gris">
+          Entiende “lucas”, “k” y “palos”, fechas como “ayer” o “el 15”, y cuotas. {ai ? "Si algo no le cierra, le pregunta a Claude." : "Escribí “ayuda” para ver todo."}
+        </p>
+      </aside>
+    </div>
   );
 }
 
 function Bubble({ side, body, channel }: { side: "in" | "out"; body: string; channel?: string }) {
   return (
-    <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${side === "in" ? "self-end bg-tinta text-crema" : "self-start bg-crema"}`}>
+    <li className={`max-w-[85%] whitespace-pre-wrap text-[0.95rem] leading-relaxed ${side === "in" ? "self-end rounded-[14px_14px_3px_14px] bg-tinta px-4 py-2.5 text-crema" : "self-start border-l-2 border-coral pl-4"}`}>
       {body}
-      {channel === "whatsapp" && <span className="ml-2 text-[10px] opacity-60">WhatsApp</span>}
-    </div>
+      {channel === "whatsapp" && <span className="ml-2 align-middle text-[10px] opacity-60">por WhatsApp</span>}
+    </li>
   );
 }
