@@ -12,13 +12,33 @@ import { isValidDate } from "@/lib/dates";
 import { mercadoPagoModule } from "@/lib/env";
 import { importCsv } from "@/lib/mercadopago/csv";
 import { syncMercadoPago } from "@/lib/mercadopago/mercadopago";
-import { parseAmount } from "@/lib/money";
+import { formatMoney, parseAmount } from "@/lib/money";
 import { setBudget } from "@/lib/repo/budgets";
 import { createAccount, createCategory, fallbackCategory, listCategories, matchCategory } from "@/lib/repo/catalog";
 import type { Db } from "@/lib/db/client";
 import { setSetting } from "@/lib/repo/kv";
 import { createInstallmentPlan, createRecurringRule, deletePlan, deleteRule, materializeRecurring, setRuleActive } from "@/lib/repo/plans";
-import { createTransaction, deleteTransaction } from "@/lib/repo/transactions";
+import { createTransaction, deleteTransaction, getTransaction, updateTransaction } from "@/lib/repo/transactions";
+import { handleReceipt } from "@/lib/bot/handle";
+import { makeReceiptReader } from "@/lib/ai/receipt";
+import { IMAGE_TYPES, type ImageType } from "@/lib/whatsapp/whatsapp";
+import { setAlertsEnabled } from "@/lib/alerts";
+import { whatsappModule } from "@/lib/env";
+import { addContribution, archiveGoal, createGoal, updateGoal } from "@/lib/repo/goals";
+import { setManualRate } from "@/lib/repo/rates";
+import {
+  archivePerson,
+  createPerson,
+  deleteSharedItem,
+  listPeople,
+  participantsFor,
+  recordSettlement,
+  setPersonDefault,
+  shareMyExpense,
+  shareTheirExpense,
+} from "@/lib/repo/shared";
+import { accounts } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { appContext } from "@/lib/server";
 
 const ok = (message: string): ActionState => ({ ok: true, message, nonce: Date.now() });
@@ -82,14 +102,51 @@ export async function addTransaction(_: ActionState, data: FormData): Promise<Ac
   const parsed = TxSchema.safeParse(form(data));
   if (!parsed.success) return fail(firstError(parsed.error));
   const { db } = await appContext();
+  let note = "";
   try {
     const categoryId = await guessCategory(db, parsed.data.categoryId, parsed.data.description, parsed.data.kind);
-    await createTransaction(db, { ...parsed.data, categoryId, amountCents: parsed.data.amount, source: "manual" });
+    const tx = await createTransaction(db, { ...parsed.data, categoryId, amountCents: parsed.data.amount, source: "manual" });
+    if (data.get("shared") === "on" && tx.kind === "gasto") {
+      const participants = participantsFor(await listPeople(db), "");
+      if (participants.length === 0) note = " Para dividirlo, sumá personas en Compartidos.";
+      else {
+        await shareMyExpense(db, { transactionId: tx.id, totalCents: tx.amountCents, currency: tx.currency, description: tx.description, occurredOn: tx.occurredOn, participants });
+        note = ` Lo dividí con ${participants.map((p) => p.name).join(" y ")}.`;
+      }
+    }
   } catch (e) {
     return fail(e instanceof Error ? e.message : "No se pudo guardar");
   }
   refresh();
-  return ok("Listo, guardado.");
+  return ok(`Listo, guardado.${note}`);
+}
+
+export async function editTransaction(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const txId = id.safeParse(data.get("id"));
+  const parsed = TxSchema.safeParse(form(data));
+  if (!txId.success) return fail("Movimiento inválido");
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  try {
+    const current = await getTransaction(db, txId.data);
+    if (!current) return fail("Ese movimiento ya no existe");
+    const categoryId = await guessCategory(db, parsed.data.categoryId, parsed.data.description, parsed.data.kind);
+    await updateTransaction(db, txId.data, {
+      kind: parsed.data.kind,
+      amountCents: parsed.data.amount,
+      currency: parsed.data.currency,
+      occurredOn: parsed.data.occurredOn,
+      description: parsed.data.description || current.description,
+      accountId: parsed.data.accountId,
+      toAccountId: parsed.data.toAccountId,
+      categoryId,
+    });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "No se pudo guardar");
+  }
+  refresh();
+  return ok("Corregido.");
 }
 
 export async function removeTransaction(data: FormData): Promise<void> {
@@ -328,4 +385,215 @@ export async function setTheme(data: FormData): Promise<void> {
   const store = await cookies();
   store.set(THEME_COOKIE, theme, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 365 * 86400, secure: process.env.NODE_ENV === "production" });
   revalidatePath("/", "layout");
+}
+
+// ---------- Fotos de tickets ----------
+
+export async function uploadReceipt(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const file = data.get("photo");
+  if (!(file instanceof File) || file.size === 0) return fail("Elegí una foto del ticket.");
+  if (file.size > 4 * 1024 * 1024) return fail("La foto es muy grande (máximo 4 MB).");
+  const type = file.type as ImageType;
+  if (!IMAGE_TYPES.includes(type)) return fail("Tiene que ser una foto JPG, PNG o WEBP.");
+  const caption = String(data.get("caption") ?? "").trim().slice(0, 300);
+  const { db, today } = await appContext();
+  const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+  await handleReceipt(db, { base64, mediaType: type }, caption, { channel: "chat", today, ai: makeAiParser(db), reader: makeReceiptReader(db) });
+  refresh();
+  return { ok: true, message: "", nonce: Date.now() };
+}
+
+// ---------- Compartidos ----------
+
+export async function addPerson(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z.object({ name: text(60).min(1, "Poné un nombre"), aliases: text(200).default("") }).safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  try {
+    await createPerson(db, { name: parsed.data.name, aliases: parsed.data.aliases.toLowerCase(), sharesByDefault: data.get("default") === "on" });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "No se pudo guardar");
+  }
+  refresh();
+  return ok("Listo.");
+}
+
+export async function togglePersonDefault(data: FormData): Promise<void> {
+  await requireSession();
+  const parsed = id.safeParse(data.get("id"));
+  if (!parsed.success) return;
+  const { db } = await appContext();
+  await setPersonDefault(db, parsed.data, data.get("value") === "true");
+  refresh();
+}
+
+export async function removePerson(data: FormData): Promise<void> {
+  await requireSession();
+  const parsed = id.safeParse(data.get("id"));
+  if (!parsed.success) return;
+  const { db } = await appContext();
+  await archivePerson(db, parsed.data);
+  refresh();
+}
+
+export async function addSettlement(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z
+    .object({ personId: id, amount, direction: z.enum(["in", "out"]), occurredOn: date, accountId: optionalId })
+    .safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  const person = (await listPeople(db)).find((p) => p.id === parsed.data.personId);
+  if (!person) return fail("No encontré a esa persona");
+  const cats = await listCategories(db);
+  const category = parsed.data.direction === "in"
+    ? (cats.find((c) => c.kind === "ingreso" && c.name === "Reintegros") ?? fallbackCategory(cats, "ingreso"))
+    : fallbackCategory(cats, "gasto");
+  const tx = await createTransaction(db, {
+    kind: parsed.data.direction === "in" ? "ingreso" : "gasto",
+    amountCents: parsed.data.amount,
+    occurredOn: parsed.data.occurredOn,
+    description: parsed.data.direction === "in" ? `${person.name} te pagó` : `Pago a ${person.name}`,
+    accountId: parsed.data.accountId,
+    categoryId: category?.id ?? null,
+    source: "manual",
+  });
+  await recordSettlement(db, { person, amountCents: parsed.data.amount, direction: parsed.data.direction, occurredOn: parsed.data.occurredOn, transactionId: tx.id });
+  refresh();
+  return ok("Pago anotado.");
+}
+
+export async function addTheirExpense(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z
+    .object({ personId: id, amount, description: text(200).min(1, "Poné qué pagó"), occurredOn: date, between: z.coerce.number().int().min(2).max(10) })
+    .safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  const payer = (await listPeople(db)).find((p) => p.id === parsed.data.personId);
+  if (!payer) return fail("No encontré a esa persona");
+  const mine = await shareTheirExpense(db, {
+    payer,
+    totalCents: parsed.data.amount,
+    sharedCount: parsed.data.between,
+    description: `${parsed.data.description} (pagó ${payer.name})`,
+    occurredOn: parsed.data.occurredOn,
+  });
+  refresh();
+  return ok(`Anotado: tu parte es ${formatMoney(mine)}.`);
+}
+
+export async function removeSharedItem(data: FormData): Promise<void> {
+  await requireSession();
+  const parsed = id.safeParse(data.get("id"));
+  if (!parsed.success) return;
+  const { db } = await appContext();
+  await deleteSharedItem(db, parsed.data);
+  refresh();
+}
+
+// ---------- Metas ----------
+
+const optionalDate = z
+  .string()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || isValidDate(v), "Fecha inválida");
+
+export async function addGoal(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z.object({ name: text(60).min(1, "Poné un nombre"), amount, currency, targetDate: optionalDate }).safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  try {
+    await createGoal(db, { name: parsed.data.name, targetCents: parsed.data.amount, currency: parsed.data.currency, targetDate: parsed.data.targetDate });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "No se pudo guardar");
+  }
+  refresh();
+  return ok("Meta creada.");
+}
+
+export async function contributeGoal(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z.object({ goalId: id, amount, direction: z.enum(["in", "out"]).default("in"), occurredOn: date }).safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  await addContribution(db, {
+    goalId: parsed.data.goalId,
+    amountCents: parsed.data.direction === "in" ? parsed.data.amount : -parsed.data.amount,
+    occurredOn: parsed.data.occurredOn,
+  });
+  refresh();
+  return ok(parsed.data.direction === "in" ? "Sumado." : "Restado.");
+}
+
+export async function editGoal(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z.object({ goalId: id, amount, targetDate: optionalDate }).safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { db } = await appContext();
+  try {
+    await updateGoal(db, parsed.data.goalId, { targetCents: parsed.data.amount, targetDate: parsed.data.targetDate });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "No se pudo guardar");
+  }
+  refresh();
+  return ok("Meta actualizada.");
+}
+
+export async function removeGoal(data: FormData): Promise<void> {
+  await requireSession();
+  const parsed = id.safeParse(data.get("id"));
+  if (!parsed.success) return;
+  const { db } = await appContext();
+  await archiveGoal(db, parsed.data);
+  refresh();
+}
+
+// ---------- Tarjetas, dólar y avisos ----------
+
+const day = z
+  .string()
+  .optional()
+  .transform((v) => (v && /^\d{1,2}$/.test(v) ? Number(v) : null))
+  .refine((v) => v === null || (v >= 1 && v <= 31), "El día va de 1 a 31");
+
+export async function saveCardDays(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const parsed = z.object({ accountId: id, closingDay: day, dueDay: day }).safeParse(form(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { closingDay, dueDay } = parsed.data;
+  if ((closingDay === null) !== (dueDay === null)) return fail("Cargá los dos días, o ninguno.");
+  const { db } = await appContext();
+  await db.update(accounts).set({ closingDay, dueDay }).where(eq(accounts.id, parsed.data.accountId));
+  refresh();
+  return ok("Guardado.");
+}
+
+export async function saveManualRate(_: ActionState, data: FormData): Promise<ActionState> {
+  await requireSession();
+  const raw = String(data.get("rate") ?? "").trim();
+  const { db, today } = await appContext();
+  if (raw === "") {
+    await setManualRate(db, null, today);
+    refresh();
+    return ok("Vuelvo a usar el MEP del día.");
+  }
+  const cents = parseAmount(raw);
+  if (cents === null) return fail("Cotización inválida");
+  await setManualRate(db, cents, today);
+  refresh();
+  return ok("Cotización guardada.");
+}
+
+export async function toggleAlerts(data: FormData): Promise<void> {
+  await requireSession();
+  const on = data.get("value") === "on";
+  if (on && whatsappModule().status !== "on") return;
+  const { db } = await appContext();
+  await setAlertsEnabled(db, on);
+  refresh();
 }

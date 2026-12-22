@@ -44,6 +44,9 @@ const whatsappSchema = z.object({
     .transform((v) => v.replace(/\D/g, ""))
     .pipe(z.string().min(8, "WHATSAPP_ALLOWED_NUMBER tiene que ser tu número con código de país")),
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v23.0"),
+  // Opcionales: solo para los avisos que salen sin que escribas primero
+  WHATSAPP_TEMPLATE_NAME: z.string().regex(/^[a-z0-9_]{1,512}$/, "WHATSAPP_TEMPLATE_NAME: solo minúsculas, números y _").optional(),
+  WHATSAPP_TEMPLATE_LANG: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/).default("es_AR"),
 });
 export type WhatsAppEnv = z.infer<typeof whatsappSchema>;
 

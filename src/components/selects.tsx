@@ -14,11 +14,21 @@ export function AccountSelect({ accounts, name = "accountId", defaultValue, labe
   );
 }
 
-export function CategorySelect({ categories, kinds = ["gasto", "ingreso"], name = "categoryId" }: { categories: Category[]; kinds?: ("gasto" | "ingreso")[]; name?: string }) {
+export function CategorySelect({
+  categories,
+  kinds = ["gasto", "ingreso"],
+  name = "categoryId",
+  defaultValue,
+}: {
+  categories: Category[];
+  kinds?: ("gasto" | "ingreso")[];
+  name?: string;
+  defaultValue?: number | null;
+}) {
   return (
     <div>
       <label className="etiqueta" htmlFor={name}>Categoría</label>
-      <select id={name} name={name} className="campo" defaultValue="">
+      <select id={name} name={name} className="campo" defaultValue={defaultValue ?? ""}>
         <option value="">Que la adivine por el detalle</option>
         {kinds.map((k) => (
           <optgroup key={k} label={k === "gasto" ? "Gastos" : "Ingresos"}>
@@ -32,11 +42,11 @@ export function CategorySelect({ categories, kinds = ["gasto", "ingreso"], name 
   );
 }
 
-export function CurrencySelect({ compact = false }: { compact?: boolean }) {
+export function CurrencySelect({ compact = false, defaultValue = "ARS" }: { compact?: boolean; defaultValue?: string }) {
   return (
     <div>
       <label className="etiqueta" htmlFor="currency">Moneda</label>
-      <select id="currency" name="currency" className={`campo ${compact ? "w-24 text-lg" : ""}`} defaultValue="ARS">
+      <select id="currency" name="currency" className={`campo ${compact ? "w-24 text-lg" : ""}`} defaultValue={defaultValue}>
         <option value="ARS">{compact ? "ARS" : "Pesos"}</option>
         <option value="USD">{compact ? "USD" : "Dólares"}</option>
       </select>

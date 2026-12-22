@@ -1,13 +1,16 @@
 import { timingSafeEqual } from "node:crypto";
-import { handleIncoming } from "../bot/handle";
+import { sendDailyAlerts } from "../alerts";
+import { handleIncoming, handleReceipt } from "../bot/handle";
 import { makeAiParser } from "../ai/claude";
+import { makeReceiptReader } from "../ai/receipt";
+import { refreshMep } from "../repo/rates";
 import { getDb } from "../db/client";
 import { todayIn } from "../dates";
 import { EnvError, getCoreEnv, mercadoPagoModule, whatsappModule } from "../env";
 import { getMyUserId, getPayment, importPayment, syncMercadoPago, verifyMercadoPagoSignature } from "../mercadopago/mercadopago";
 import { claimEvent } from "../repo/kv";
 import { materializeRecurring } from "../repo/plans";
-import { extractMessages, sameNumber, sendWhatsAppText, verifyMetaSignature } from "../whatsapp/whatsapp";
+import { downloadWhatsAppMedia, extractMessages, sameNumber, sendWhatsAppText, verifyMetaSignature } from "../whatsapp/whatsapp";
 
 /**
  * Lógica de los endpoints públicos, separada de Next para poder testearla.
@@ -74,10 +77,24 @@ export async function whatsappReceive(req: Request, fetchImpl: typeof fetch = fe
       }
       if (!(await claimEvent(db, `wa:${m.id}`))) continue; // Meta reintenta: no procesar dos veces
       const today = todayIn(core.APP_TIMEZONE);
-      const reply =
-        m.text === null
-          ? "Por ahora solo entiendo mensajes de texto."
-          : await handleIncoming(db, m.text, { channel: "whatsapp", today, ai: makeAiParser(db) });
+      let reply: string;
+      if (m.text !== null) {
+        reply = await handleIncoming(db, m.text, { channel: "whatsapp", today, ai: makeAiParser(db) });
+      } else if (m.image) {
+        const reader = makeReceiptReader(db);
+        const media = reader ? await downloadWhatsAppMedia(env, m.image.mediaId, fetchImpl) : null;
+        reply =
+          reader && !media
+            ? "No pude bajar la foto (tiene que ser JPG, PNG o WEBP de hasta 5 MB). Probá mandarla de nuevo."
+            : await handleReceipt(
+                db,
+                { base64: media?.data.toString("base64") ?? "", mediaType: media?.mimeType ?? "image/jpeg" },
+                m.image.caption,
+                { channel: "whatsapp", today, ai: makeAiParser(db), reader },
+              );
+      } else {
+        reply = "Por ahora entiendo mensajes de texto y fotos de tickets.";
+      }
       await sendWhatsAppText(env, m.from, reply, fetchImpl);
     }
   };
@@ -143,5 +160,16 @@ export async function dailyCron(req: Request, fetchImpl: typeof fetch = fetch): 
       mercadopago = "error";
     }
   }
-  return json(200, { ok: true, today, fijos, mercadopago });
+  const dolar = (await refreshMep(db, today, fetchImpl)) ? "ok" : "sin cotización";
+  let avisos: unknown = "apagado";
+  const wa = whatsappModule();
+  if (wa.status === "on") {
+    try {
+      avisos = await sendDailyAlerts(db, wa.env, today, fetchImpl);
+    } catch (err) {
+      console.error("[cron] avisos", err);
+      avisos = "error";
+    }
+  }
+  return json(200, { ok: true, today, fijos, mercadopago, dolar, avisos });
 }

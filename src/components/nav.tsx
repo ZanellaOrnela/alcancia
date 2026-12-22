@@ -9,6 +9,8 @@ const NAV = [
   { href: "/cuotas", label: "Cuotas" },
   { href: "/fijos", label: "Fijos" },
   { href: "/presupuestos", label: "Presupuestos" },
+  { href: "/metas", label: "Metas" },
+  { href: "/compartidos", label: "Compartidos" },
   { href: "/chat", label: "Chat" },
   { href: "/cuentas", label: "Cuentas" },
   { href: "/importar", label: "Conexiones" },
