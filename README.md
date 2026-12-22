@@ -14,7 +14,8 @@ App de finanzas personales para una sola persona: cargás gastos e ingresos desd
   - `presupuesto comida 80000` · `borrar el último` · `ayuda`
   - `super 30k compartido` · `pizza 12000 a medias con sofi` · `Sofi pagó 18k de la luz` · `Sofi me pagó 10k` · `cuánto me deben`
   - `meta viaje 2 palos para julio` · `aparté 50k para el viaje` · `metas`
-  - `fin de mes` · `tarjeta` · `dólar`
+  - `fin de mes` · `tarjeta` · `dólar` · `cómo ahorro`
+  - `meta auto 15000 usd para diciembre 2027` (las metas pueden ser en dólares)
   - una **foto de un ticket** (con un comentario opcional como "con mp" o "compartido")
 - **Cuotas:** cada compra en cuotas genera todas sus cuotas mes a mes. Ves cuánto pagás cada mes, cuánto te falta y cuándo termina cada una (GoCuotas, Mercado Pago, tarjeta).
 - **Gastos e ingresos fijos:** alquiler, suscripciones, sueldo. Se cargan solos cuando vencen (semanal, mensual o anual).
@@ -29,6 +30,11 @@ App de finanzas personales para una sola persona: cargás gastos e ingresos desd
 - **Metas de ahorro:** con fecha objetivo te dice cuánto apartar por mes.
 - **Fotos de tickets:** por WhatsApp o desde el chat web, Claude lee total, comercio y fecha, y lo anota (necesita la IA).
 - **Avisos por WhatsApp (apagados por defecto):** un mensaje por día solo si hay algo: lo que vence mañana, topes al 80% o pasados, y los lunes cómo fue la semana.
+- **Ahorro:** cuánto te sobra por mes en promedio, en qué categorías gastaste más que tu promedio (con botón para ponerle tope), lo que pagás todos los meses y, para cada meta (también en dólares, al dólar del día), cuánto apartar por mes y en cuánto tiempo llegás.
+- **Comparar con el mes pasado:** en el inicio y en el resumen del chat, cuánto más o menos gastaste que a esta altura del mes anterior y qué categorías subieron. Con el IPC del INDEC (de [datos.gob.ar](https://datos.gob.ar)) también descontando la inflación, y el gráfico de seis meses se puede ver en pesos de hoy.
+- **Suscripciones que se repiten:** detecta gastos que salen todos los meses y no están agendados, y te ofrece agendarlos como fijos.
+- **Exportar:** botón "Bajar Excel" en Movimientos (con los filtros que tengas) y respaldo completo en Cuentas. Es un CSV con `;` y coma decimal, que Excel y Google Sheets abren bien en Argentina.
+- **App en el celu:** se instala como app (ver abajo).
 - **IA opcional (Claude):** solo para los mensajes que las reglas no entienden y para leer fotos de tickets, con tope de pedidos por día.
 
 ## Seguridad
@@ -80,7 +86,7 @@ openssl rand -hex 24           # CRON_SECRET
 1. En Vercel, **Add New → Project** e importá este repo.
 2. En **Environment Variables** cargá las cuatro obligatorias: `DATABASE_URL`, `SESSION_SECRET`, `APP_PASSWORD_HASH`, `CRON_SECRET` (mirá `.env.example`).
 3. **Deploy.** Entrá a `https://tu-app.vercel.app`, poné tu contraseña y listo: la app ya funciona con el chat de la web.
-4. El cron diario ya está en `vercel.json` (todos los días a las 7 de la mañana de Argentina): carga los fijos vencidos, sincroniza Mercado Pago, actualiza el dólar MEP y manda los avisos si los prendiste.
+4. El cron diario ya está en `vercel.json` (todos los días a las 7 de la mañana de Argentina): carga los fijos vencidos, sincroniza Mercado Pago, actualiza el dólar MEP y el IPC del INDEC, y manda los avisos si los prendiste.
 
 Para probar en tu compu: copiá `.env.example` a `.env.local`, completalo y corré `npm run dev`.
 
@@ -132,7 +138,16 @@ Para correrlo en tu compu sin pegar la key: `ant auth login   # o seteá ANTHROP
 
 Notas: `claude-opus-5-6` necesita que tu organización de Claude tenga la retención de datos de 30 días (la normal); si usás retención cero, poné `ANTHROPIC_MODEL=claude-opus-5-5`. La app usa el modo de respaldo del servidor (`fallbacks: "default"`) por si el modelo rechaza un pedido. Solo se manda a Claude el texto del mensaje que no se entendió o la foto del ticket que mandaste, nunca tu historial.
 
-## 7. Verificar que todo anda
+## 7. Instalarla en el celu
+
+Una vez publicada, entrá a `https://tu-app.vercel.app` desde el celu e iniciá sesión:
+
+- **Android (Chrome):** menú ⋮ → **Instalar app** (o **Agregar a la pantalla principal**).
+- **iPhone (Safari):** botón Compartir → **Agregar a inicio**.
+
+Queda el ícono de Alcancía y se abre como app, sin la barra del navegador. Necesita internet: los datos viven en tu base, no en el teléfono.
+
+## 8. Verificar que todo anda
 
 `https://tu-app.vercel.app/api/health` te dice qué está prendido (sin mostrar ninguna clave):
 

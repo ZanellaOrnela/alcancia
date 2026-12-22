@@ -4,6 +4,7 @@ import { handleIncoming, handleReceipt } from "../bot/handle";
 import { makeAiParser } from "../ai/claude";
 import { makeReceiptReader } from "../ai/receipt";
 import { refreshMep } from "../repo/rates";
+import { refreshIpc } from "../repo/ipc";
 import { getDb } from "../db/client";
 import { todayIn } from "../dates";
 import { EnvError, getCoreEnv, mercadoPagoModule, whatsappModule } from "../env";
@@ -161,6 +162,7 @@ export async function dailyCron(req: Request, fetchImpl: typeof fetch = fetch): 
     }
   }
   const dolar = (await refreshMep(db, today, fetchImpl)) ? "ok" : "sin cotización";
+  const inflacion = (await refreshIpc(db, today, fetchImpl)) ? "ok" : "sin datos";
   let avisos: unknown = "apagado";
   const wa = whatsappModule();
   if (wa.status === "on") {
@@ -171,5 +173,5 @@ export async function dailyCron(req: Request, fetchImpl: typeof fetch = fetch): 
       avisos = "error";
     }
   }
-  return json(200, { ok: true, today, fijos, mercadopago, dolar, avisos });
+  return json(200, { ok: true, today, fijos, mercadopago, dolar, inflacion, avisos });
 }

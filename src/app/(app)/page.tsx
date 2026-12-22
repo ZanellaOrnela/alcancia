@@ -7,7 +7,8 @@ import { installmentsByMonth, listRecurringRules } from "@/lib/repo/plans";
 import { accountBalances, cashflow, categoryTotals, listTransactions, monthTotals } from "@/lib/repo/transactions";
 import { appContext } from "@/lib/server";
 import { listGoals } from "@/lib/repo/goals";
-import { cardStatements, monthProjection } from "@/lib/repo/insights";
+import { cardStatements, compareWithPrevious, monthProjection } from "@/lib/repo/insights";
+import { inflationFactor, lastPublished, refreshIpc } from "@/lib/repo/ipc";
 import { refreshMep, currentRate, usdToArs } from "@/lib/repo/rates";
 import { sharedBalances } from "@/lib/repo/shared";
 
@@ -16,6 +17,8 @@ const KIND_LABEL: Record<string, string> = { efectivo: "Efectivo", banco: "Banco
 export default async function Home({ searchParams }: { searchParams: SearchParams }) {
   const { db, today } = await appContext();
   const month = await monthParam(searchParams, today);
+  const real = (await searchParams).real === "1";
+  const ipc = await refreshIpc(db, today);
   const isCurrent = month === monthOf(today);
   const [totals, cats, budgets, flow, cuotas, balances, recent, rules, projection, cards, shared, goals] = await Promise.all([
     monthTotals(db, month),
@@ -31,6 +34,18 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     sharedBalances(db),
     listGoals(db, today),
   ]);
+  const cmp = await compareWithPrevious(db, month, today, ipc);
+  const prevName = monthName(cmp.previousMonth).split(" ")[0]!;
+  const deltaByCat = new Map(cmp.categories.map((c) => [c.categoryId, c]));
+  // Gráfico en pesos de hoy: cada mes multiplicado por la inflación hasta el último dato del INDEC
+  const ipcLast = ipc ? lastPublished(ipc) : null;
+  const realFlow = real && ipc && ipcLast
+    ? flow.map((f) => {
+        const k = inflationFactor(ipc, f.month, ipcLast) ?? 1;
+        return { ...f, ingresos: Math.round(f.ingresos * k), gastos: Math.round(f.gastos * k) };
+      })
+    : flow;
+  const maxFlow = Math.max(1, ...realFlow.flatMap((f) => [f.ingresos, f.gastos]));
   const hasUsd = balances.some((b) => b.currency === "USD" && b.balanceCents !== 0);
   if (hasUsd) await refreshMep(db, today);
   const rate = hasUsd ? await currentRate(db) : null;
@@ -39,7 +54,6 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   const owedToMe = shared.filter((b) => b.balanceCents > 0).reduce((a, b) => a + b.balanceCents, 0);
   const iOwe = shared.filter((b) => b.balanceCents < 0).reduce((a, b) => a - b.balanceCents, 0);
   const maxCat = Math.max(1, ...cats.map((c) => c.totalCents));
-  const maxFlow = Math.max(1, ...flow.flatMap((f) => [f.ingresos, f.gastos]));
   const maxCuota = Math.max(1, ...cuotas.map((c) => c.totalCents));
   const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b]));
   const totalArs = balances.filter((b) => b.currency === "ARS").reduce((a, b) => a + b.balanceCents, 0);
@@ -135,6 +149,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-12 lg:items-start">
         <Section title="En qué se fue" className="lg:col-span-7" aside={<Link className="enlace" href={`/movimientos?mes=${month}`}>Ver todo</Link>}>
+          {cmp.pct !== null && (
+            <p className="-mt-2 mb-4 text-sm text-tinta-2">
+              {cmp.pct === 0 ? "Lo mismo" : <><span className={cmp.pct > 0 ? "text-coral-hondo" : "text-menta-honda"}>{Math.abs(cmp.pct)}% {cmp.pct > 0 ? "más" : "menos"}</span></>}
+              {" "}{cmp.untilDay ? `que a esta altura de ${prevName}` : `que en ${prevName}`}
+              {cmp.realPct !== null && cmp.realPct !== cmp.pct && <span className="text-gris"> ({cmp.realPct > 0 ? "+" : ""}{cmp.realPct}% sin inflación)</span>}
+            </p>
+          )}
           {cats.length === 0 ? (
             <Empty>Todavía no hay gastos en {monthName(month)}. Anotá uno o escribile al chat “gasté 3500 en el super”.</Empty>
           ) : (
@@ -153,6 +174,14 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
                             {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
                           </span>
                         </div>
+                        {(() => {
+                          const d = deltaByCat.get(c.categoryId);
+                          return d && d.previousCents > 0 && Math.abs(d.deltaCents) >= 500_000 ? (
+                            <p className={`mt-0.5 text-xs ${d.deltaCents > 0 ? "text-coral-hondo" : "text-gris"}`}>
+                              {d.deltaCents > 0 ? "+" : "−"}<Money cents={Math.abs(d.deltaCents)} /> que en {prevName}
+                            </p>
+                          ) : null;
+                        })()}
                         <div className="mt-2">
                           <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--bar-in)"} />
                         </div>
@@ -165,9 +194,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           )}
         </Section>
 
-        <Section title="Últimos seis meses" className="lg:col-span-5">
+        <Section
+          title="Últimos seis meses"
+          className="lg:col-span-5"
+          aside={ipc ? <Link className="enlace" href={real ? `/?mes=${month}` : `/?mes=${month}&real=1`}>{real ? "Ver en pesos de cada mes" : "Ver en pesos de hoy"}</Link> : undefined}
+        >
           <div className="flex h-44 items-end gap-2" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
-            {flow.map((f) => (
+            {realFlow.map((f) => (
               <div key={f.month} className="flex flex-1 flex-col items-stretch gap-2">
                 <div className="flex h-36 items-end justify-center gap-1">
                   <div className="w-3 rounded-full" style={{ height: `${Math.max(3, (f.ingresos / maxFlow) * 100)}%`, background: "var(--bar-in)" }} />
@@ -181,6 +214,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-in)" }} />Entró</span>
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-out)" }} />Salió</span>
           </p>
+          {real && ipcLast && <p className="mt-2 text-xs text-gris">Ajustado por el IPC del INDEC, último dato: {monthName(ipcLast)}.</p>}
         </Section>
 
         <Section title="Movimientos" className="lg:col-span-7" aside={<Link className="enlace" href="/movimientos">Ver todo</Link>}>
@@ -221,7 +255,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           </Section>
 
           {goals.length > 0 && (
-            <Section title="Metas" aside={<Link className="enlace" href="/metas">Ver</Link>}>
+            <Section title="Metas" aside={<Link className="enlace" href="/ahorro">Cómo llegar</Link>}>
               <ul className="space-y-4">
                 {goals.slice(0, 3).map((g) => (
                   <li key={g.id}>

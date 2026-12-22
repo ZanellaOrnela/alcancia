@@ -13,7 +13,8 @@ export type QueryKind =
   | "tarjeta"
   | "dolar"
   | "compartidos"
-  | "metas";
+  | "metas"
+  | "ahorro";
 
 export type Intent =
   | {

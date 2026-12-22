@@ -22,7 +22,10 @@ export async function seedDemo(db: Db, today: string): Promise<number> {
   const add = async (daysFromStart: number, kind: "gasto" | "ingreso", pesos: number, description: string, category: string, account = mp.id) => {
     const occurredOn = addDays(start, daysFromStart);
     if (occurredOn > today) return;
-    await createTransaction(db, { kind, amountCents: pesos * 100, occurredOn, description, categoryId: cat(category), accountId: account, source: "demo" });
+    // Los precios suben un poco cada mes, como en la vida real
+    const month = Math.floor(daysFromStart / 30);
+    const amountCents = Math.round(pesos * (kind === "gasto" ? 1 + 0.06 * month : 1)) * 100;
+    await createTransaction(db, { kind, amountCents, occurredOn, description, categoryId: cat(category), accountId: account, source: "demo" });
     n++;
   };
   for (let m = 0; m < 3; m++) {
@@ -38,6 +41,7 @@ export async function seedDemo(db: Db, today: string): Promise<number> {
     await add(d + 11, "gasto", 18000, "Carga SUBE", "Transporte");
     await add(d + 18, "gasto", 31000, "Farmacia", "Salud");
     await add(d + 22, "ingreso", 120000, "Proyecto web", "Freelance");
+    await add(d + 7, "gasto", 4500, "Spotify", "Servicios y suscripciones");
   }
   await createInstallmentPlan(db, { description: "Perfumes", totalCents: 18000000, installmentsCount: 6, firstDueOn: addMonths(today, -1), accountId: mp.id, categoryId: cat("Ropa y cuidado personal"), provider: "GoCuotas", source: "demo" });
   await createInstallmentPlan(db, { description: "Auriculares", totalCents: 9000000, installmentsCount: 3, firstDueOn: today, accountId: mp.id, categoryId: cat("Tecnología"), provider: "Mercado Pago", source: "demo" });
@@ -66,6 +70,8 @@ export async function seedDemo(db: Db, today: string): Promise<number> {
   const viaje = await createGoal(db, { name: "Viaje a Bariloche", targetCents: 150000000, targetDate: addMonths(today, 6) });
   await addContribution(db, { goalId: viaje.id, amountCents: 32000000, occurredOn: addDays(today, -40) });
   await addContribution(db, { goalId: viaje.id, amountCents: 18000000, occurredOn: addDays(today, -10) });
+  const auto = await createGoal(db, { name: "Auto", targetCents: 1200000, currency: "USD", targetDate: addMonths(today, 18) });
+  await addContribution(db, { goalId: auto.id, amountCents: 150000, occurredOn: addDays(today, -15) });
   const fondo = await createGoal(db, { name: "Fondo de emergencia", targetCents: 200000000 });
   await addContribution(db, { goalId: fondo.id, amountCents: 45000000, occurredOn: addDays(today, -20) });
 

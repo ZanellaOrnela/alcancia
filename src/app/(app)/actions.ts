@@ -8,7 +8,8 @@ import type { ActionState } from "@/components/forms";
 import { requireSession } from "@/lib/auth/guard";
 import { handleIncoming } from "@/lib/bot/handle";
 import { makeAiParser } from "@/lib/ai/claude";
-import { isValidDate } from "@/lib/dates";
+import { addMonths, isValidDate } from "@/lib/dates";
+import { ignoreCandidate } from "@/lib/repo/insights";
 import { mercadoPagoModule } from "@/lib/env";
 import { importCsv } from "@/lib/mercadopago/csv";
 import { syncMercadoPago } from "@/lib/mercadopago/mercadopago";
@@ -595,5 +596,49 @@ export async function toggleAlerts(data: FormData): Promise<void> {
   if (on && whatsappModule().status !== "on") return;
   const { db } = await appContext();
   await setAlertsEnabled(db, on);
+  refresh();
+}
+
+// ---------- Fijos detectados y sugerencias de ahorro ----------
+
+export async function scheduleCandidate(data: FormData): Promise<void> {
+  await requireSession();
+  const parsed = z
+    .object({ description: text(200).min(1), amount: z.string().regex(/^\d+$/).transform(Number), currency, lastOn: date, accountId: optionalId, categoryId: optionalId })
+    .safeParse(form(data));
+  if (!parsed.success) return;
+  const { db, today } = await appContext();
+  const p = parsed.data;
+  await createRecurringRule(db, {
+    description: p.description,
+    kind: "gasto",
+    amountCents: p.amount,
+    currency: p.currency,
+    frequency: "mensual",
+    startOn: addMonths(p.lastOn, 1),
+    accountId: p.accountId,
+    categoryId: p.categoryId,
+  });
+  await materializeRecurring(db, today);
+  refresh();
+}
+
+export async function dismissCandidate(data: FormData): Promise<void> {
+  await requireSession();
+  const key = String(data.get("key") ?? "").trim().slice(0, 120);
+  if (!key) return;
+  const { db } = await appContext();
+  await ignoreCandidate(db, key);
+  refresh();
+}
+
+export async function budgetFromAverage(data: FormData): Promise<void> {
+  await requireSession();
+  const categoryId = id.safeParse(data.get("categoryId"));
+  const cents = z.string().regex(/^\d+$/).transform(Number).safeParse(data.get("amount"));
+  if (!categoryId.success || !cents.success || cents.data <= 0) return;
+  const { db } = await appContext();
+  // Redondeado a miles de pesos, que es como se piensa un tope
+  await setBudget(db, categoryId.data, Math.ceil(cents.data / 100_000) * 100_000);
   refresh();
 }

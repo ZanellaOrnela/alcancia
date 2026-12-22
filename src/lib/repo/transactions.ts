@@ -213,6 +213,46 @@ export async function monthTotals(db: Db, month: string, currency: Currency = "A
   return { ingresos, gastos, balance: ingresos - gastos };
 }
 
+/** Totales entre dos fechas: desde inclusive, hasta exclusive. */
+export async function rangeTotals(db: Db, from: string, toExclusive: string, currency: Currency = "ARS"): Promise<Totals> {
+  const [r] = await db
+    .select({
+      ingresos: sql<number>`coalesce(sum(case when ${transactions.kind} = 'ingreso' then ${transactions.amountCents} end), 0)::bigint`,
+      gastos: sql<number>`coalesce(sum(case when ${transactions.kind} = 'gasto' then ${transactions.amountCents} end), 0)::bigint`,
+    })
+    .from(transactions)
+    .where(and(gte(transactions.occurredOn, from), lt(transactions.occurredOn, toExclusive), eq(transactions.currency, currency)));
+  const ingresos = Number(r?.ingresos ?? 0);
+  const gastos = Number(r?.gastos ?? 0);
+  return { ingresos, gastos, balance: ingresos - gastos };
+}
+
+/** variableOnly: sin cuotas ni fijos (lo que se puede recortar de un mes a otro). */
+export async function categoryTotalsRange(db: Db, from: string, toExclusive: string, currency: Currency = "ARS", variableOnly = false): Promise<CategoryTotal[]> {
+  const result = await db
+    .select({
+      categoryId: transactions.categoryId,
+      name: categories.name,
+      emoji: categories.emoji,
+      total: sql<number>`sum(${transactions.amountCents})::bigint`,
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(
+      and(
+        gte(transactions.occurredOn, from),
+        lt(transactions.occurredOn, toExclusive),
+        eq(transactions.kind, "gasto"),
+        eq(transactions.currency, currency),
+        ...(variableOnly ? [isNull(transactions.installmentPlanId), isNull(transactions.recurringRuleId), ne(transactions.source, "recurrente")] : []),
+      ),
+    )
+    .groupBy(transactions.categoryId, categories.name, categories.emoji);
+  return result
+    .map((r) => ({ categoryId: r.categoryId, name: r.name ?? "Sin categoría", emoji: r.emoji ?? "•", totalCents: Number(r.total) }))
+    .sort((a, b) => b.totalCents - a.totalCents);
+}
+
 export type CategoryTotal = { categoryId: number | null; name: string; emoji: string; totalCents: number };
 
 export async function categoryTotals(

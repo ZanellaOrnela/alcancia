@@ -22,7 +22,8 @@ import {
 } from "../repo/transactions";
 import { capitalize, containsWord, escapeRegex, normalize } from "../text";
 import { addContribution, createGoal, listGoals, matchGoal } from "../repo/goals";
-import { cardStatements, monthProjection } from "../repo/insights";
+import { cardStatements, compareWithPrevious, monthProjection, savingsSuggestions } from "../repo/insights";
+import { getIpc } from "../repo/ipc";
 import { currentRate, usdToArs } from "../repo/rates";
 import {
   findPerson,
@@ -143,6 +144,51 @@ function cleanDesc(description: string, account: Account | null, text: string, p
 
 function catLabel(c: Pick<Category, "emoji" | "name"> | null | undefined) {
   return c ? c.name : "sin categoría";
+}
+
+function comparisonLine(c: Awaited<ReturnType<typeof compareWithPrevious>>): string | null {
+  if (c.pct === null) return null;
+  const prev = monthName(c.previousMonth).split(" ")[0];
+  const when = c.untilDay ? `que a esta altura de ${prev}` : `que en ${prev}`;
+  const head =
+    c.pct === 0
+      ? `Gastaste lo mismo ${when}.`
+      : `Gastaste ${Math.abs(c.pct)}% ${c.pct > 0 ? "más" : "menos"} ${when}` +
+        (c.realPct !== null && c.realPct !== c.pct ? ` (${c.realPct > 0 ? "+" : ""}${c.realPct}% descontando la inflación).` : ".");
+  const up = c.categories.filter((x) => x.deltaCents > 0).slice(0, 2);
+  return up.length ? `${head}\nLo que más subió: ${up.map((x) => `${x.name} (+${fm(x.deltaCents)})`).join(", ")}.` : head;
+}
+
+function savingsText(r: Awaited<ReturnType<typeof savingsSuggestions>>): string {
+  const lines: string[] = [];
+  if (r.capacityCents === null) {
+    lines.push("Todavía no tengo meses completos para comparar. Con un mes de movimientos ya te puedo sugerir.");
+  } else if (r.capacityCents > 0) {
+    lines.push(`En los últimos ${r.monthsUsed} meses te sobraron en promedio ${fm(r.capacityCents)} por mes.`);
+  } else {
+    lines.push(`En los últimos ${r.monthsUsed} meses gastaste en promedio ${fm(-r.capacityCents)} más de lo que entró por mes.`);
+  }
+  if (r.cuts.length) {
+    lines.push("", `En ${monthName(r.lastMonth).split(" ")[0]} gastaste más que de costumbre en:`);
+    for (const c of r.cuts.slice(0, 4)) lines.push(`• ${c.name}: ${fm(c.lastCents)}, tu promedio es ${fm(c.averageCents)}`);
+    lines.push(`Volviendo a tu promedio, apartás ${fm(r.cutsTotalCents)} más por mes.`);
+  }
+  for (const g of r.goals.slice(0, 3)) {
+    const cur = g.currency as Currency;
+    const ars = g.currency === "USD" && g.remainingArsCents !== null ? ` (unos ${fm(g.remainingArsCents)})` : "";
+    lines.push("", `${g.name}: te faltan ${fm(g.remainingCents, cur)}${ars}.`);
+    if (g.neededPerMonthArsCents !== null) {
+      lines.push(
+        g.gapArsCents
+          ? `Para llegar a la fecha necesitás ${fm(g.neededPerMonthArsCents)} por mes: te faltan ${fm(g.gapArsCents)} por mes.`
+          : `Para llegar a la fecha necesitás ${fm(g.neededPerMonthArsCents)} por mes, y te alcanza con lo que te sobra.`,
+      );
+    }
+    if (g.monthsAtCapacity !== null) lines.push(`Apartando todo lo que te sobra, llegás en ${g.monthsAtCapacity} ${g.monthsAtCapacity === 1 ? "mes" : "meses"}.`);
+    if (g.currency === "USD" && g.remainingArsCents === null) lines.push("Para pasarlo a pesos necesito la cotización del dólar (se actualiza sola o la cargás en Cuentas).");
+  }
+  if (r.goals.length === 0) lines.push("", 'Si querés, creá una meta: "meta auto 15000 usd para diciembre 2027".');
+  return lines.join("\n");
 }
 
 function balanceLine(person: Person, balance: number, currency: Currency): string {
@@ -421,6 +467,9 @@ async function answerQuery(db: Db, intent: Extract<Intent, { type: "consulta" }>
         `• Balance: ${fm(totals.balance)}`,
       ];
       if (cuotas[0] && cuotas[0].totalCents > 0) lines.push(`• De eso, cuotas: ${fm(cuotas[0].totalCents)}`);
+      const cmp = await compareWithPrevious(db, month, today, await getIpc(db));
+      const vs = comparisonLine(cmp);
+      if (vs) lines.push("", vs);
       if (cats.length) {
         lines.push("", "En qué se fue:");
         for (const c of cats.slice(0, 5)) lines.push(`• ${c.name}: ${fm(c.totalCents)}`);
@@ -509,6 +558,8 @@ async function answerQuery(db: Db, intent: Extract<Intent, { type: "consulta" }>
       if (balances.length === 0) return "Están todos a mano.";
       return ["Gastos compartidos:", ...balances.map((b) => `• ${balanceLine(b.person, b.balanceCents, "ARS")}`)].join("\n");
     }
+    case "ahorro":
+      return savingsText(await savingsSuggestions(db, today));
     case "metas": {
       const list = await listGoals(db, today);
       if (list.length === 0) return 'No tenés metas. Creá una con "meta moto 3 palos para diciembre".';
@@ -546,7 +597,7 @@ export const HELP = [
   "Consultar:",
   '• "saldo" · "resumen" · "resumen de noviembre"',
   '• "cuánto gasté en comida" · "cuotas" · "fijos" · "últimos"',
-  '• "fin de mes" · "tarjeta" · "dólar" · "metas"',
+  '• "fin de mes" · "tarjeta" · "dólar" · "metas" · "cómo ahorro"',
   "",
   "Ajustar:",
   '• "presupuesto comida 80000" · "borrar el último"',

@@ -88,6 +88,7 @@ export default async function Movimientos({ searchParams }: { searchParams: Sear
         <div className="flex items-center gap-3">
           {!searching && <input type="hidden" name="mes" value={month} />}
           <button className="boton-sec">Buscar</button>
+          <a href={keep({}).replace("/movimientos?", "/api/exportar?")} className="enlace text-sm" download>Bajar Excel</a>
           {(searching || categoryId || accountId) && <Link href="/movimientos" className="enlace text-sm text-gris">Limpiar</Link>}
         </div>
       </form>

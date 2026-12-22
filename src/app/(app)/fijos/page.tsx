@@ -6,13 +6,14 @@ import { monthlyEquivalent } from "@/lib/domain/recurrence";
 import { listAccounts, listCategories } from "@/lib/repo/catalog";
 import { listRecurringRules } from "@/lib/repo/plans";
 import { appContext } from "@/lib/server";
-import { addRule, removeRule, toggleRule } from "../actions";
+import { addRule, dismissCandidate, removeRule, scheduleCandidate, toggleRule } from "../actions";
+import { subscriptionCandidates } from "@/lib/repo/insights";
 
 const FREQ = { semanal: "por semana", mensual: "por mes", anual: "por año" } as const;
 
 export default async function Fijos() {
   const { db, today } = await appContext();
-  const [rules, accounts, categories] = await Promise.all([listRecurringRules(db), listAccounts(db), listCategories(db)]);
+  const [rules, accounts, categories, candidates] = await Promise.all([listRecurringRules(db), listAccounts(db), listCategories(db), subscriptionCandidates(db, today)]);
   const monthly = (kind: "gasto" | "ingreso") =>
     rules
       .filter((r) => r.rule.active && r.rule.kind === kind && r.rule.currency === "ARS")
@@ -63,6 +64,35 @@ export default async function Fijos() {
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-4 md:space-y-5">
+          {candidates.length > 0 && (
+            <Section title="¿Los agendo como fijos?">
+              <p className="mb-2 text-sm text-gris">Estos gastos se repiten todos los meses con montos parecidos y no están agendados.</p>
+              <ul className="divide-y divide-linea">
+                {candidates.map((c) => (
+                  <li key={c.key} className="flex flex-wrap items-center gap-3 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{c.description}</p>
+                      <p className="text-xs text-gris">Salió en {c.months.length} de los últimos 4 meses, cerca del día {c.day}</p>
+                    </div>
+                    <Money cents={c.amountCents} currency={c.currency} className="font-semibold" />
+                    <form action={scheduleCandidate}>
+                      <input type="hidden" name="description" value={c.description} />
+                      <input type="hidden" name="amount" value={c.amountCents} />
+                      <input type="hidden" name="currency" value={c.currency} />
+                      <input type="hidden" name="lastOn" value={c.lastOn} />
+                      <input type="hidden" name="accountId" value={c.accountId ?? ""} />
+                      <input type="hidden" name="categoryId" value={c.categoryId ?? ""} />
+                      <button className="boton py-1.5 text-sm">Agendar</button>
+                    </form>
+                    <form action={dismissCandidate}>
+                      <input type="hidden" name="key" value={c.key} />
+                      <button className="enlace text-sm text-gris">No es fijo</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           <Section title="Gastos">
             {gastos.length === 0 ? <Empty>Nada agendado. Probá con el alquiler o una suscripción, o escribile al chat “netflix 9500 todos los meses”.</Empty> : list(gastos)}
           </Section>

@@ -28,6 +28,9 @@ const STOPWORDS = new Set([
 const SHARED_RE = /\b(compartido|compartida|compartidos|a medias|mitad y mitad|dividido|dividida|dividilo|dividir|entre (?:los|las) (?:dos|tres|cuatro|cinco)|entre todos|entre todas)\b/;
 const SHARED_RE_G = new RegExp(SHARED_RE.source, "g");
 const AMT = "(\\$?\\s?\\d[\\d.,]*\\s?(?:k|mil|lucas?|palos?|millones|millon)?)";
+// "meta auto 15 mil dólares", "meta auto usd 15000"
+const CUR_BEFORE = "(?:(?:usd|u\\$s|us\\$)\\s?)?";
+const CUR_AFTER = "(?:\\s?(?:usd|u\\$s|us\\$|dolares|dolar|verdes))?";
 const MONTH_NAMES = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
 
 /**
@@ -224,8 +227,8 @@ function parsePeopleAndGoals(t: string, original: string, ctx: ParseContext, cur
 
   // ----- Metas de ahorro -----
   const create =
-    t.match(new RegExp(`^(?:nueva |crear |crea |armar |arma |armame )?meta (?:de ahorro )?(?:para |de )?(?:la |el |un |una |mi )?(.+?) (?:de )?${AMT}(?: (?:para|en|antes de|a) (.+))?$`)) ??
-    t.match(new RegExp(`^quiero (?:juntar|ahorrar) ${AMT} para (?:la |el |un |una |mi )?(.+?)(?: (?:para|en|antes de) ((?:fin de ano|${MONTH_NAMES}|\\d).*))?$`));
+    t.match(new RegExp(`^(?:nueva |crear |crea |armar |arma |armame )?meta (?:de ahorro )?(?:para |de )?(?:la |el |un |una |mi )?(.+?) (?:de )?${CUR_BEFORE}${AMT}${CUR_AFTER}(?: (?:para|en|antes de|a) (.+))?$`)) ??
+    t.match(new RegExp(`^quiero (?:juntar|ahorrar) ${CUR_BEFORE}${AMT}${CUR_AFTER} para (?:la |el |un |una |mi )?(.+?)(?: (?:para|en|antes de) ((?:fin de ano|${MONTH_NAMES}|\\d).*))?$`));
   if (create) {
     const isQuiero = t.startsWith("quiero");
     const nameRaw = isQuiero ? create[2]! : create[1]!;
@@ -319,7 +322,8 @@ function parseQuery(t: string, today: string): Intent | null {
   if (has(/\b(me deben|me debe|le debo|les debo|compartidos?|cuentas con|saldo con)\b/)) return q("compartidos", month, null);
   if (has(/\b(tarjeta|tarjetas|resumen de la tarjeta|vencimiento|cierre|visa|master|mastercard|amex)\b/)) return q("tarjeta", month, null);
   if (has(/\b(dolar|dolares|cotizacion|mep|usd)\b/)) return q("dolar", month, null);
-  if (has(/\b(metas?|ahorros?)\b/)) return q("metas", month, null);
+  if (has(/\b(como ahorro|como ahorrar|ahorrar|ahorro|sugerencias?|consejos?|donde recorto|en que recorto|recortar)\b/)) return q("ahorro", month, null);
+  if (has(/\b(metas?|ahorros)\b/)) return q("metas", month, null);
   if (has(/\b(saldo|saldos|cuanto tengo|cuanta plata tengo|plata disponible|cuentas)\b/)) return q("saldo", month, null);
   if (has(/\b(cuotas|cuanto debo|deudas?)\b/)) return q("cuotas", month, null);
   if (has(/\b(presupuestos?|limites?)\b/)) return q("presupuestos", month, null);

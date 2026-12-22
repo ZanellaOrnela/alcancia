@@ -86,6 +86,10 @@ export default async function Cuentas() {
         </Section>
       </div>
 
+      <p className="mb-5 text-sm text-tinta-2">
+        Respaldo: <a href="/api/exportar" className="enlace" download>bajar todos tus movimientos en Excel (CSV)</a>.
+      </p>
+
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <div>
           <Section title="Cuentas">
