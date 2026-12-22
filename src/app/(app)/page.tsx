@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { Bar, Empty, levelColor, Money, MonthNav, Section } from "@/components/ui";
+import { Avatar, Bar, BigMoney, Empty, levelColor, Money, MonthNav, Section } from "@/components/ui";
 import { monthName, monthOf, shortDate } from "@/lib/dates";
 import { monthParam, type SearchParams } from "@/lib/params";
 import { budgetStatuses } from "@/lib/repo/budgets";
 import { installmentsByMonth, listRecurringRules } from "@/lib/repo/plans";
 import { accountBalances, cashflow, categoryTotals, listTransactions, monthTotals } from "@/lib/repo/transactions";
 import { appContext } from "@/lib/server";
+
+const KIND_LABEL: Record<string, string> = { efectivo: "Efectivo", banco: "Banco", billetera: "Billetera", tarjeta_credito: "Tarjeta" };
 
 export default async function Home({ searchParams }: { searchParams: SearchParams }) {
   const { db, today } = await appContext();
@@ -17,60 +19,102 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     cashflow(db, month, 6),
     installmentsByMonth(db, month, 6),
     accountBalances(db, today),
-    listTransactions(db, { upTo: today, limit: 7 }),
+    listTransactions(db, { upTo: today, limit: 6 }),
     listRecurringRules(db),
   ]);
   const maxCat = Math.max(1, ...cats.map((c) => c.totalCents));
   const maxFlow = Math.max(1, ...flow.flatMap((f) => [f.ingresos, f.gastos]));
+  const maxCuota = Math.max(1, ...cuotas.map((c) => c.totalCents));
   const budgetByCat = new Map(budgets.map((b) => [b.categoryId, b]));
   const totalArs = balances.filter((b) => b.currency === "ARS").reduce((a, b) => a + b.balanceCents, 0);
-  const upcoming = rules.filter((r) => r.rule.active && r.rule.kind === "gasto").slice(0, 5);
+  const upcoming = rules.filter((r) => r.rule.active && r.rule.kind === "gasto").slice(0, 4);
   const cuotasDelMes = cuotas[0]?.totalCents ?? 0;
-  const isCurrent = month === monthOf(today);
+  const alerts = budgets.filter((b) => b.level !== "ok");
 
   return (
-    <div className="entrar">
-      {/* Cabecera: el número que importa, grande */}
-      <section className="mb-14 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
-        <div>
-          <p className="rotulo first-letter:uppercase">{isCurrent ? `Balance de ${monthName(month)}` : monthName(month)}</p>
-          <p className={`serif num mt-2 text-6xl leading-none md:text-8xl ${totals.balance < 0 ? "text-coral-hondo" : ""}`}>
-            <Money cents={totals.balance} />
-          </p>
-          <p className="mt-5 max-w-xl leading-relaxed text-tinta-2">
-            Entraron <Money cents={totals.ingresos} className="font-semibold text-tinta" /> y salieron{" "}
-            <Money cents={totals.gastos} className="font-semibold text-tinta" />
-            {cuotasDelMes > 0 && (
-              <>
-                , de los cuales <Money cents={cuotasDelMes} className="font-semibold text-tinta" /> son cuotas
-              </>
-            )}
-            .
-          </p>
+    <div className="entrar space-y-4 md:space-y-5">
+      {/* Saldo del mes */}
+      <section className="hero px-5 py-6 md:px-8 md:py-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="hero-muted text-sm font-medium">Balance del mes</p>
+          <MonthNav month={month} basePath="/" current={monthOf(today)} />
         </div>
-        <MonthNav month={month} basePath="/" current={monthOf(today)} />
+        <p className={`display mt-3 text-[3.4rem] leading-none md:text-7xl ${totals.balance < 0 ? "text-coral-hondo" : ""}`}>
+          <BigMoney cents={totals.balance} />
+        </p>
+        <dl className="mt-6 grid max-w-xl grid-cols-3 gap-4 text-sm">
+          <div>
+            <dt className="hero-muted">Entró</dt>
+            <dd className="mt-1 text-base font-semibold"><Money cents={totals.ingresos} /></dd>
+          </div>
+          <div>
+            <dt className="hero-muted">Salió</dt>
+            <dd className="mt-1 text-base font-semibold"><Money cents={totals.gastos} /></dd>
+          </div>
+          <div>
+            <dt className="hero-muted">En cuotas</dt>
+            <dd className="mt-1 text-base font-semibold"><Money cents={cuotasDelMes} /></dd>
+          </div>
+        </dl>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Link href="/movimientos#anotar" className="boton">Anotar gasto</Link>
+          <Link href="/chat" className="boton-sec">Escribir al chat</Link>
+        </div>
       </section>
 
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-12">
-        <Section title="En qué se fue" className="lg:col-span-7" aside={<Link className="enlace text-gris" href={`/movimientos?mes=${month}`}>ver movimientos</Link>}>
+      {alerts.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {alerts.map((b) => (
+            <Link key={b.categoryId} href="/presupuestos" className="chip gap-2">
+              <span className="size-2 rounded-full" style={{ background: levelColor(b.level) }} />
+              {b.name}: {Math.round(b.ratio * 100)}% del tope
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {/* Cuentas: tarjetas que se deslizan en el celular */}
+      <section aria-labelledby="cuentas-t">
+        <div className="mb-3 flex items-baseline justify-between px-1">
+          <h2 id="cuentas-t" className="display text-lg">Cuentas</h2>
+          <p className="text-sm text-gris">Total <Money cents={totalArs} className="font-semibold text-tinta" /></p>
+        </div>
+        <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:px-0">
+          {balances.map((b) => (
+            <li key={b.accountId} className="hoja min-w-44 snap-start p-4">
+              <p className="text-xs text-gris">{KIND_LABEL[b.kind] ?? b.kind}</p>
+              <p className="mt-0.5 truncate font-medium">{b.name}</p>
+              <Money cents={b.balanceCents} currency={b.currency} className={`mt-4 block text-xl font-semibold ${b.balanceCents < 0 ? "text-coral-hondo" : ""}`} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-12 lg:items-start">
+        <Section title="En qué se fue" className="lg:col-span-7" aside={<Link className="enlace" href={`/movimientos?mes=${month}`}>Ver todo</Link>}>
           {cats.length === 0 ? (
-            <Empty>Todavía no hay gastos en {monthName(month)}. Cargá uno en Movimientos o escribile al chat, por ejemplo “gasté 3500 en el super”.</Empty>
+            <Empty>Todavía no hay gastos en {monthName(month)}. Anotá uno o escribile al chat “gasté 3500 en el super”.</Empty>
           ) : (
             <ul className="space-y-4">
-              {cats.map((c) => {
+              {cats.slice(0, 7).map((c) => {
                 const b = c.categoryId ? budgetByCat.get(c.categoryId) : undefined;
                 return (
-                  <li key={c.categoryId ?? "none"} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5">
-                    <Link href={`/movimientos?mes=${month}${c.categoryId ? `&categoria=${c.categoryId}` : ""}`} className="truncate hover:underline">
-                      {c.name}
+                  <li key={c.categoryId ?? "none"}>
+                    <Link href={`/movimientos?mes=${month}${c.categoryId ? `&categoria=${c.categoryId}` : ""}`} className="flex items-center gap-3">
+                      <Avatar name={c.name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="truncate font-medium">{c.name}</span>
+                          <span className="text-sm">
+                            <Money cents={c.totalCents} className="font-semibold" />
+                            {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
+                          </span>
+                        </div>
+                        <div className="mt-2">
+                          <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--bar-in)"} />
+                        </div>
+                      </div>
                     </Link>
-                    <span className="text-right text-sm">
-                      <Money cents={c.totalCents} className="font-medium" />
-                      {b && <span className="text-gris"> / <Money cents={b.budgetCents} /></span>}
-                    </span>
-                    <div className="col-span-2">
-                      <Bar ratio={b ? b.ratio : c.totalCents / maxCat} color={b ? levelColor(b.level) : "var(--color-tinta-2)"} />
-                    </div>
                   </li>
                 );
               })}
@@ -78,93 +122,79 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           )}
         </Section>
 
-        <div className="space-y-14 lg:col-span-5">
-          <Section title="Cuentas" aside={<span className="text-gris">hoy</span>}>
-            <dl className="divide-y divide-linea">
-              {balances.map((b) => (
-                <div key={b.accountId} className="flex items-baseline justify-between py-2.5">
-                  <dt>{b.name}</dt>
-                  <dd><Money cents={b.balanceCents} currency={b.currency} className={b.balanceCents < 0 ? "text-coral-hondo" : ""} /></dd>
-                </div>
-              ))}
-              <div className="flex items-baseline justify-between pt-3">
-                <dt className="rotulo">Total en pesos</dt>
-                <dd className="serif text-2xl"><Money cents={totalArs} /></dd>
-              </div>
-            </dl>
-          </Section>
-
-          <Section title="Fijos que vienen" aside={<Link className="enlace text-gris" href="/fijos">todos</Link>}>
-            {upcoming.length === 0 ? (
-              <Empty>Agendá el alquiler, el gym o Netflix y se cargan solos cada mes.</Empty>
-            ) : (
-              <ul className="divide-y divide-linea text-[0.95rem]">
-                {upcoming.map(({ rule }) => (
-                  <li key={rule.id} className="flex items-baseline justify-between gap-3 py-2.5">
-                    <span>
-                      <span className="num mr-3 inline-block w-10 text-sm text-gris">{shortDate(rule.nextRunOn)}</span>
-                      {rule.description}
-                    </span>
-                    <Money cents={rule.amountCents} currency={rule.currency} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-        </div>
-
-        <Section title="Seis meses" className="lg:col-span-7">
-          <div className="flex h-48 items-end gap-2 md:gap-4" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
+        <Section title="Últimos seis meses" className="lg:col-span-5">
+          <div className="flex h-44 items-end gap-2" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
             {flow.map((f) => (
               <div key={f.month} className="flex flex-1 flex-col items-stretch gap-2">
-                <div className="flex h-40 items-end justify-center gap-[3px]">
-                  <div className="w-2.5 rounded-t-[2px] bg-tinta" style={{ height: `${Math.max(1, (f.ingresos / maxFlow) * 100)}%` }} />
-                  <div className="w-2.5 rounded-t-[2px] bg-coral" style={{ height: `${Math.max(1, (f.gastos / maxFlow) * 100)}%` }} />
+                <div className="flex h-36 items-end justify-center gap-1">
+                  <div className="w-3 rounded-full" style={{ height: `${Math.max(3, (f.ingresos / maxFlow) * 100)}%`, background: "var(--bar-in)" }} />
+                  <div className="w-3 rounded-full" style={{ height: `${Math.max(3, (f.gastos / maxFlow) * 100)}%`, background: "var(--bar-out)" }} />
                 </div>
                 <span className={`text-center text-xs ${f.month === month ? "font-semibold text-tinta" : "text-gris"}`}>{monthName(f.month).slice(0, 3)}</span>
               </div>
             ))}
           </div>
-          <p className="mt-3 flex gap-5 text-xs text-gris">
-            <span><span className="mr-1.5 inline-block size-2 bg-tinta align-middle" />ingresos</span>
-            <span><span className="mr-1.5 inline-block size-2 bg-coral align-middle" />gastos</span>
+          <p className="mt-4 flex gap-5 text-xs text-gris">
+            <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-in)" }} />Entró</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: "var(--bar-out)" }} />Salió</span>
           </p>
         </Section>
 
-        <Section title="Cuotas que vienen" className="lg:col-span-5" aside={<Link className="enlace text-gris" href="/cuotas">detalle</Link>}>
-          <ol className="grid grid-cols-3 gap-x-4 gap-y-5">
-            {cuotas.map((c, i) => (
-              <li key={c.month} className={i === 0 ? "" : "text-tinta-2"}>
-                <p className="rotulo first-letter:uppercase">{monthName(c.month).replace(/ \d+$/, "")}</p>
-                <p className={`mt-1 ${i === 0 ? "serif text-2xl" : "text-lg"}`}><Money cents={c.totalCents} /></p>
-              </li>
-            ))}
-          </ol>
-        </Section>
-
-        <Section title="Últimos movimientos" className="lg:col-span-12" aside={<Link className="enlace text-gris" href="/movimientos">todos</Link>}>
+        <Section title="Movimientos" className="lg:col-span-7" aside={<Link className="enlace" href="/movimientos">Ver todo</Link>}>
           {recent.length === 0 ? (
             <Empty>Sin movimientos todavía.</Empty>
           ) : (
-            <ul className="divide-y divide-linea">
+            <ul className="-my-1">
               {recent.map((t) => (
-                <li key={t.id} className="grid grid-cols-[3rem_1fr_auto] items-baseline gap-3 py-2.5">
-                  <span className="num text-sm text-gris">{shortDate(t.occurredOn)}</span>
-                  <span className="truncate">
-                    {t.description}
-                    <span className="ml-2 text-sm text-gris">{t.kind === "transferencia" ? "transferencia" : t.categoryName}</span>
-                  </span>
+                <li key={t.id} className="flex items-center gap-3 py-2.5">
+                  <Avatar name={t.kind === "transferencia" ? "↔" : t.categoryName} tone={t.kind === "ingreso" ? "pos" : "neutral"} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{t.description}</p>
+                    <p className="truncate text-xs text-gris">{shortDate(t.occurredOn)} · {t.kind === "transferencia" ? "Transferencia" : t.categoryName}</p>
+                  </div>
                   <Money
                     cents={t.kind === "ingreso" ? t.amountCents : t.kind === "gasto" ? -t.amountCents : t.amountCents}
                     currency={t.currency}
                     sign={t.kind !== "transferencia"}
-                    className={t.kind === "ingreso" ? "text-menta-honda" : ""}
+                    className={`font-semibold ${t.kind === "ingreso" ? "text-menta-honda" : ""}`}
                   />
                 </li>
               ))}
             </ul>
           )}
         </Section>
+
+        <div className="space-y-4 md:space-y-5 lg:col-span-5">
+          <Section title="Cuotas que vienen" aside={<Link className="enlace" href="/cuotas">Detalle</Link>}>
+            <div className="flex h-28 items-end gap-2">
+              {cuotas.map((c, i) => (
+                <div key={c.month} className="flex flex-1 flex-col items-center gap-1.5">
+                  <span className={`num text-[11px] ${i === 0 ? "font-semibold text-tinta" : "text-gris"}`}>{c.totalCents ? `${Math.round(c.totalCents / 100000)}k` : "—"}</span>
+                  <div className="w-full rounded-md" style={{ height: `${Math.max(4, (c.totalCents / maxCuota) * 64)}px`, background: i === 0 ? "var(--accent)" : "var(--surface-2)" }} />
+                  <span className="text-[11px] text-gris">{monthName(c.month).slice(0, 3)}</span>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="Fijos que vienen" aside={<Link className="enlace" href="/fijos">Ver</Link>}>
+            {upcoming.length === 0 ? (
+              <Empty>Agendá el alquiler, el gym o Netflix y se cargan solos.</Empty>
+            ) : (
+              <ul className="-my-1">
+                {upcoming.map(({ rule }) => (
+                  <li key={rule.id} className="flex items-center justify-between gap-3 py-2">
+                    <span className="truncate">{rule.description}</span>
+                    <span className="flex items-baseline gap-3">
+                      <span className="text-xs text-gris">{shortDate(rule.nextRunOn)}</span>
+                      <Money cents={rule.amountCents} currency={rule.currency} className="font-medium" />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
       </div>
     </div>
   );

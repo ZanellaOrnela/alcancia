@@ -52,17 +52,17 @@ export default async function Fijos() {
         <dl className="flex gap-10 text-right">
           <div>
             <dt className="rotulo">Gastos por mes</dt>
-            <dd className="serif mt-1 text-3xl"><Money cents={monthly("gasto")} /></dd>
+            <dd className="display mt-1 text-3xl"><Money cents={monthly("gasto")} /></dd>
           </div>
           <div>
             <dt className="rotulo">Ingresos por mes</dt>
-            <dd className="serif mt-1 text-3xl text-menta-honda"><Money cents={monthly("ingreso")} /></dd>
+            <dd className="display mt-1 text-3xl text-menta-honda"><Money cents={monthly("ingreso")} /></dd>
           </div>
         </dl>
       </PageHeader>
 
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-12">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-[1fr_22rem]">
+        <div className="space-y-4 md:space-y-5">
           <Section title="Gastos">
             {gastos.length === 0 ? <Empty>Nada agendado. Probá con el alquiler o una suscripción, o escribile al chat “netflix 9500 todos los meses”.</Empty> : list(gastos)}
           </Section>
@@ -71,7 +71,7 @@ export default async function Fijos() {
 
         <aside className="lg:sticky lg:top-8 lg:self-start">
           <div className="hoja p-6">
-            <h2 className="serif text-xl">Agendar</h2>
+            <h2 className="display text-xl">Agendar</h2>
             <ActionForm action={addRule} className="mt-5 grid gap-4">
               <div>
                 <label className="etiqueta" htmlFor="description">Qué es</label>

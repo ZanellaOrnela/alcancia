@@ -9,22 +9,15 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage() {
   if (await hasSession()) redirect("/");
   return (
-    <main className="mx-auto grid min-h-dvh max-w-[1180px] items-center gap-12 px-6 py-12 md:grid-cols-[1.3fr_1fr] md:px-10">
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-12">
       <div className="entrar">
-        <Wordmark size="text-3xl" />
-        <p className="serif mt-10 max-w-[14ch] text-5xl leading-[1.02] md:text-7xl">
-          Cada peso, <em className="text-coral-hondo">anotado</em>.
-        </p>
-        <p className="mt-6 max-w-md leading-relaxed text-tinta-2">Gastos, cuotas y fijos en un mismo lugar. Lo que pagás con Mercado Pago entra solo, y lo demás se lo mandás por WhatsApp.</p>
-      </div>
-      <div className="hoja p-7 md:p-9">
-        <h1 className="serif text-2xl">Entrar</h1>
-        <ActionForm action={login} className="mt-6 grid gap-4" resetOnSuccess={false}>
-          <div>
-            <label className="etiqueta" htmlFor="password">Contraseña</label>
-            <input id="password" name="password" type="password" className="campo" autoComplete="current-password" required autoFocus />
-          </div>
-          <Submit className="boton w-full">Entrar</Submit>
+        <Wordmark size="text-xl" />
+        <h1 className="display mt-10 text-4xl leading-[1.05]">Tu plata, al día.</h1>
+        <p className="mt-3 leading-relaxed text-gris">Gastos, cuotas y fijos en un solo lugar. Mercado Pago entra solo y lo demás lo anotás por WhatsApp.</p>
+        <ActionForm action={login} className="mt-8 grid gap-3" resetOnSuccess={false}>
+          <label className="etiqueta" htmlFor="password">Contraseña</label>
+          <input id="password" name="password" type="password" className="campo" autoComplete="current-password" required autoFocus />
+          <Submit className="boton mt-2 w-full">Entrar</Submit>
         </ActionForm>
       </div>
     </main>

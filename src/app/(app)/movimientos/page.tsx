@@ -32,11 +32,11 @@ export default async function Movimientos({ searchParams }: { searchParams: Sear
         <MonthNav month={month} basePath="/movimientos" current={monthOf(today)} />
       </PageHeader>
 
-      <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
-        <section aria-labelledby="lista">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-4 border-b border-linea pb-3">
+      <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
+        <section aria-labelledby="lista" className="hoja p-5 md:p-6">
+          <div className="mb-2 flex flex-wrap items-end justify-between gap-4 pb-3">
             <div>
-              <h2 id="lista" className="serif text-xl first-letter:uppercase">{monthName(month)}</h2>
+              <h2 id="lista" className="display text-xl first-letter:uppercase">{monthName(month)}</h2>
               <p className="mt-1 text-sm text-tinta-2">
                 {txs.length} movimientos · entraron <Money cents={totals.ingresos} className="text-menta-honda" /> · salieron <Money cents={totals.gastos} />
               </p>
@@ -99,9 +99,9 @@ export default async function Movimientos({ searchParams }: { searchParams: Sear
           )}
         </section>
 
-        <aside className="lg:sticky lg:top-8 lg:self-start">
+        <aside id="anotar" className="scroll-mt-6 lg:sticky lg:top-8 lg:self-start">
           <div className="hoja p-6">
-            <h2 className="serif text-xl">Anotar</h2>
+            <h2 className="display text-xl">Anotar</h2>
             <p className="mt-1 text-sm text-gris">O escribilo en el chat: “uber 2300 con mp”.</p>
             <ActionForm action={addTransaction} className="mt-5 grid gap-4">
               <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -115,10 +115,10 @@ export default async function Movimientos({ searchParams }: { searchParams: Sear
                 <label className="etiqueta" htmlFor="description">Detalle</label>
                 <input id="description" name="description" className="campo" maxLength={200} placeholder="Super, Uber, sueldo…" />
               </div>
-              <fieldset className="grid grid-cols-3 gap-1 rounded border border-linea p-1 text-sm">
+              <fieldset className="grid grid-cols-3 gap-1 rounded-full bg-hueso p-1 text-sm">
                 <legend className="sr-only">Tipo</legend>
                 {[["gasto", "Gasto"], ["ingreso", "Ingreso"], ["transferencia", "Pase"]].map(([v, l], i) => (
-                  <label key={v} className="cursor-pointer rounded-[3px] px-2 py-1.5 text-center has-[:checked]:bg-tinta has-[:checked]:text-crema">
+                  <label key={v} className="cursor-pointer rounded-full px-2 py-1.5 text-center has-[:checked]:bg-acento has-[:checked]:text-sobre-acento">
                     <input type="radio" name="kind" value={v} defaultChecked={i === 0} className="sr-only" />
                     {l}
                   </label>

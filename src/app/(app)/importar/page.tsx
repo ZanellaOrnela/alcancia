@@ -33,7 +33,7 @@ export default async function Importar() {
   return (
     <div className="entrar">
       <PageHeader title="Conexiones" kicker="De dónde entran los movimientos" />
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <Section title="Mercado Pago" aside={<Estado status={report.mercadopago.status} />}>
           <p className="max-w-prose leading-relaxed text-tinta-2">
             Los pagos nuevos llegan solos y además reviso todo una vez por día. Si querés traer los últimos días ahora, usá esto.
@@ -54,7 +54,7 @@ export default async function Importar() {
           <code className="block break-all rounded-[4px] bg-hueso px-3 py-2 text-xs">{base}/api/mercadopago/webhook</code>
         </Section>
 
-        <div className="space-y-14">
+        <div className="space-y-4 md:space-y-5">
           <Section title="WhatsApp" aside={<Estado status={report.whatsapp.status} />}>
             <p className="etiqueta">Callback URL para Meta</p>
             <code className="block break-all rounded-[4px] bg-hueso px-3 py-2 text-xs">{base}/api/whatsapp/webhook</code>
@@ -65,7 +65,7 @@ export default async function Importar() {
         </div>
 
         <section className="hoja p-6 md:p-8 lg:col-span-2">
-          <h2 className="serif text-xl">Subir un CSV</h2>
+          <h2 className="display text-xl">Subir un CSV</h2>
           <p className="mt-2 max-w-prose leading-relaxed text-tinta-2">
             El reporte de dinero en cuenta o de liquidaciones de Mercado Pago, o el extracto de un banco. Necesita columnas de fecha, detalle y monto (negativo para gastos). Lo que ya estaba no se duplica.
           </p>

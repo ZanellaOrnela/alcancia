@@ -27,11 +27,11 @@ export default async function Cuotas() {
       <PageHeader title="Cuotas" kicker={active.length === 1 ? "Una compra en curso" : `${active.length} compras en curso`}>
         <div className="text-right">
           <p className="rotulo">Te falta pagar</p>
-          <p className="serif mt-1 text-4xl"><Money cents={debt} /></p>
+          <p className="display mt-1 text-4xl"><Money cents={debt} /></p>
         </div>
       </PageHeader>
 
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-12">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-12">
         <Section title="En curso" className="lg:col-span-7">
           {active.length === 0 ? (
             <Empty>No tenés cuotas pendientes.</Empty>
@@ -55,7 +55,7 @@ export default async function Cuotas() {
                   {/* Una marca por cuota: llenas las pagadas */}
                   <div className="mt-3 flex flex-wrap gap-[3px]" aria-label={`${p.paidCount} de ${p.installmentsCount} cuotas pagadas`}>
                     {Array.from({ length: p.installmentsCount }, (_, i) => (
-                      <span key={i} className={`h-2 w-4 rounded-[1px] ${i < p.paidCount ? "bg-tinta" : "bg-hueso"}`} />
+                      <span key={i} className={`h-1.5 w-5 rounded-full ${i < p.paidCount ? "bg-acento" : "bg-hueso"}`} />
                     ))}
                   </div>
                   <div className="mt-2 flex justify-between text-xs text-gris">
@@ -94,7 +94,7 @@ export default async function Cuotas() {
         </Section>
 
         <section className="hoja p-6 md:p-8 lg:col-span-12">
-          <h2 className="serif text-xl">Nueva compra en cuotas</h2>
+          <h2 className="display text-xl">Nueva compra en cuotas</h2>
           <p className="mt-1 text-sm text-gris">También podés escribir en el chat “zapatillas 120000 en 6 cuotas con gocuotas”.</p>
           <ActionForm action={addPlan} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="sm:col-span-2">

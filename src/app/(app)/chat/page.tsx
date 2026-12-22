@@ -14,7 +14,7 @@ export default async function Chat() {
   const wa = whatsappModule().status === "on";
   const ai = aiModule().status === "on";
   return (
-    <div className="entrar grid gap-12 lg:grid-cols-[1fr_18rem]">
+    <div className="entrar grid gap-5 lg:grid-cols-[1fr_18rem]">
       <div>
         <PageHeader title="Chat" kicker={wa ? "Lo mismo que por WhatsApp" : "WhatsApp todavía no está conectado"} />
         <section aria-label="Conversación" className="hoja flex min-h-[62dvh] flex-col">
@@ -28,7 +28,7 @@ export default async function Chat() {
           </div>
           <ActionForm action={sendChat} className="flex gap-2 border-t border-linea p-3 md:p-4">
             <label htmlFor="message" className="sr-only">Mensaje</label>
-            <input id="message" name="message" className="campo border-0 bg-transparent focus:shadow-none" placeholder="Escribí como le hablarías a una amiga" autoComplete="off" maxLength={500} required autoFocus />
+            <input id="message" name="message" className="campo" placeholder="Escribí como le hablarías a una amiga" autoComplete="off" maxLength={500} required autoFocus />
             <Submit>Enviar</Submit>
           </ActionForm>
         </section>
@@ -50,7 +50,7 @@ export default async function Chat() {
 
 function Bubble({ side, body, channel }: { side: "in" | "out"; body: string; channel?: string }) {
   return (
-    <li className={`max-w-[85%] whitespace-pre-wrap text-[0.95rem] leading-relaxed ${side === "in" ? "self-end rounded-[14px_14px_3px_14px] bg-tinta px-4 py-2.5 text-crema" : "self-start border-l-2 border-coral pl-4"}`}>
+    <li className={`max-w-[85%] whitespace-pre-wrap text-[0.95rem] leading-relaxed ${side === "in" ? "self-end rounded-[18px_18px_4px_18px] bg-acento px-4 py-2.5 text-sobre-acento" : "self-start rounded-[18px_18px_18px_4px] bg-hueso px-4 py-2.5"}`}>
       {body}
       {channel === "whatsapp" && <span className="ml-2 align-middle text-[10px] opacity-60">por WhatsApp</span>}
     </li>

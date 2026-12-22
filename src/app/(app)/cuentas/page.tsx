@@ -3,7 +3,9 @@ import { Money, PageHeader, Section } from "@/components/ui";
 import { defaultAccount, listAccounts, listCategories } from "@/lib/repo/catalog";
 import { accountBalances } from "@/lib/repo/transactions";
 import { appContext } from "@/lib/server";
-import { addAccount, addCategory, setDefaultAccount } from "../actions";
+import { addAccount, addCategory, setDefaultAccount, setTheme } from "../actions";
+import { cookies } from "next/headers";
+import { parseTheme, THEME_COOKIE, THEMES } from "@/lib/theme";
 
 const KIND = { efectivo: "Efectivo", banco: "Banco", billetera: "Billetera virtual", tarjeta_credito: "Tarjeta de crédito" } as const;
 
@@ -11,13 +13,36 @@ export default async function Cuentas() {
   const { db, today } = await appContext();
   const [accounts, balances, categories] = await Promise.all([listAccounts(db), accountBalances(db, today), listCategories(db)]);
   const def = await defaultAccount(db, accounts);
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const gastos = categories.filter((c) => c.kind === "gasto");
   const ingresos = categories.filter((c) => c.kind === "ingreso");
 
   return (
     <div className="entrar">
-      <PageHeader title="Cuentas y categorías" />
-      <div className="grid gap-x-14 gap-y-14 lg:grid-cols-2">
+      <PageHeader title="Cuentas y ajustes" />
+      <section aria-labelledby="apariencia" className="mb-5">
+        <h2 id="apariencia" className="display mb-3 text-lg">Apariencia</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {THEMES.map((t) => (
+            <form key={t.id} action={setTheme}>
+              <input type="hidden" name="theme" value={t.id} />
+              <button
+                data-theme={t.id}
+                aria-pressed={theme === t.id}
+                className={`w-full rounded-[var(--r-md)] p-4 text-left transition-transform active:scale-[0.99] ${theme === t.id ? "ring-2 ring-[var(--accent)]" : ""}`}
+                style={{ background: "var(--bg)", color: "var(--text)", fontFamily: "var(--font-body)" }}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="size-4 rounded-full" style={{ background: "var(--accent)" }} />
+                  <span className="font-semibold">{t.name}</span>
+                </span>
+                <span className="mt-1 block text-sm" style={{ color: "var(--muted)" }}>{t.description}</span>
+              </button>
+            </form>
+          ))}
+        </div>
+      </section>
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <div>
           <Section title="Cuentas">
             <ul className="divide-y divide-linea">
@@ -47,8 +72,8 @@ export default async function Cuentas() {
             </ul>
           </Section>
 
-          <div className="hoja mt-8 p-6">
-            <h3 className="serif text-lg">Nueva cuenta</h3>
+          <div className="hoja mt-4 p-6">
+            <h3 className="display text-lg">Nueva cuenta</h3>
             <ActionForm action={addAccount} className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="etiqueta" htmlFor="name">Nombre</label>
@@ -103,7 +128,7 @@ export default async function Cuentas() {
           </Section>
 
           <div className="hoja p-6">
-            <h3 className="serif text-lg">Nueva categoría</h3>
+            <h3 className="display text-lg">Nueva categoría</h3>
             <ActionForm action={addCategory} className="mt-4 grid gap-4 sm:grid-cols-3">
               <input type="hidden" name="emoji" value="" />
               <div className="sm:col-span-2">

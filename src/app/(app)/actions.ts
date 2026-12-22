@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { z } from "zod";
 import type { ActionState } from "@/components/forms";
 import { requireSession } from "@/lib/auth/guard";
@@ -316,4 +318,14 @@ export async function uploadCsv(_: ActionState, data: FormData): Promise<ActionS
   if (r.error) return fail(r.error);
   refresh();
   return ok(`Importé ${r.creados} movimientos (${r.repetidos} ya estaban, ${r.salteados} filas salteadas).`);
+}
+
+// ---------- Apariencia ----------
+
+export async function setTheme(data: FormData): Promise<void> {
+  await requireSession();
+  const theme = parseTheme(String(data.get("theme") ?? ""));
+  const store = await cookies();
+  store.set(THEME_COOKIE, theme, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 365 * 86400, secure: process.env.NODE_ENV === "production" });
+  revalidatePath("/", "layout");
 }

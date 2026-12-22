@@ -31,7 +31,7 @@ export default async function Presupuestos({ searchParams }: { searchParams: Sea
       </PageHeader>
 
       {totalBudget > 0 && (
-        <section className="mb-12 max-w-2xl">
+        <section className="hoja mb-4 p-5 md:p-6">
           <p className="text-tinta-2">
             Llevás <Money cents={totalSpent} className="font-semibold text-tinta" /> de <Money cents={totalBudget} className="font-semibold text-tinta" /> en las categorías con tope.
           </p>
@@ -41,7 +41,7 @@ export default async function Presupuestos({ searchParams }: { searchParams: Sea
         </section>
       )}
 
-      <ul className="divide-y divide-linea border-y border-linea">
+      <ul className="hoja divide-y divide-linea px-5 md:px-6">
         {sorted.map((c) => {
           const s = byCat.get(c.id);
           const spent = s?.spentCents ?? totals.find((t) => t.categoryId === c.id)?.totalCents ?? 0;
